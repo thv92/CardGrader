@@ -15,6 +15,7 @@
     --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   }
   *{box-sizing:border-box;margin:0;padding:0}
+  button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.5;padding:28px;min-height:100vh;font-size:14px;-webkit-text-size-adjust:100%}
   @media(max-width:840px){body{padding:16px}}
   .wrap{max-width:1080px;margin:0 auto}
@@ -343,8 +344,10 @@ vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endP
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 
 // Core loupe renderer: takes a canvas-space point and the screen point to anchor the floating loupe near.
+const isMobile=()=>window.matchMedia('(max-width:840px)').matches;
 function showLoupeAt(canvasPt, screenX, screenY){
-  drawDock(canvasPt);  // always update the docked strip too
+  drawDock(canvasPt);  // the docked strip is the primary magnifier
+  if(isMobile()){loupe.style.display='none';return;}  // no floating loupe on mobile — finger blocks it
   const r=vp.getBoundingClientRect(),lz=2.8,size=124;
   lctx.clearRect(0,0,size,size);lctx.imageSmoothingEnabled=false;
   const sw=size/lz,sh=size/lz;
@@ -510,7 +513,7 @@ document.querySelectorAll('.dbtn').forEach(b=>{
 });
 window.addEventListener('pointerup',stopHold);
 window.addEventListener('blur',stopHold);
-$('ftStep').addEventListener('click',()=>{ftStep=ftStep===1?5:1;$('ftStep').textContent=ftStep+'px';});
+$('ftStep').addEventListener('click',()=>{ftStep=ftStep===0.5?1:ftStep===1?5:0.5;$('ftStep').textContent=ftStep+'px';});
 
 // ---- Box-map target selector ----
 let mapBox='outer';   // which box the map is targeting

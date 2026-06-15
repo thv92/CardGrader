@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Card Centering Grader</title>
+<style>
+  :root{
+    --bg:#1c1c1a;--surface:#2a2a27;--panel:#26262320;
+    --line:#3a3a36;--line-strong:#4a4a45;
+    --ink:#e8e6df;--ink-mute:#9a988f;--ink-faint:#6f6d65;
+    --accent:#8a9a7b;--accent-mute:#6f7d63;--warn:#b8895a;
+    --radius:10px;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.5;padding:28px;min-height:100vh;font-size:14px;-webkit-text-size-adjust:100%}
+  @media(max-width:840px){body{padding:16px}}
+  .wrap{max-width:1080px;margin:0 auto}
+  header{margin-bottom:18px;border-bottom:1px solid var(--line);padding-bottom:16px}
+  h1{font-size:19px;font-weight:600;letter-spacing:-0.01em}
+  .sub{color:var(--ink-mute);font-size:13px;margin-top:4px}
+  .layout{display:grid;grid-template-columns:1fr 326px;gap:20px}
+  @media(max-width:840px){.layout{grid-template-columns:1fr}}
+  .stage{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);position:relative;overflow:hidden;min-height:420px;display:flex;align-items:center;justify-content:center}
+  .stage.empty{cursor:pointer}
+  .drop{text-align:center;color:var(--ink-faint);padding:40px}
+  .stage.empty:hover .drop{color:var(--ink-mute)}
+  .drop .ic{font-size:34px;margin-bottom:10px;opacity:.55}
+  .drop b{color:var(--ink-mute);font-weight:500;display:block;margin-bottom:3px}
+  .dropbtns{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
+  .minibtn{background:var(--panel);border:1px solid var(--line-strong);color:var(--ink-mute);padding:7px 14px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--sans);transition:all .15s}
+  .minibtn:hover{background:var(--surface);color:var(--ink);border-color:var(--accent-mute)}
+  #vp{position:relative;width:100%;overflow:hidden;display:none;touch-action:none;background:#141412}
+  #vp.on{display:block}
+  #pan{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+  canvas#view{display:block}
+  #overlay{position:absolute;left:0;top:0;touch-action:none}
+  #loupe{position:absolute;width:124px;height:124px;border-radius:50%;border:2px solid var(--accent);overflow:hidden;pointer-events:none;display:none;z-index:30;box-shadow:0 4px 18px #000a;background:#000}
+  #loupe canvas{position:absolute;left:0;top:0}
+  #loupe .cx{position:absolute;left:50%;top:0;width:1px;height:124px;background:#ffffff7a;transform:translateX(-.5px)}
+  #loupe .cx.h{width:124px;height:1px;left:0;top:50%;transform:translateY(-.5px)}
+  .zbar{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;z-index:20}
+  .zbtn{width:34px;height:34px;border-radius:8px;background:#1c1c1ae6;border:1px solid var(--line-strong);color:var(--ink);font-size:17px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .zbtn:hover{border-color:var(--accent-mute)}
+  .zlabel{position:absolute;left:10px;bottom:10px;z-index:20;background:#1c1c1ae6;border:1px solid var(--line);border-radius:7px;padding:5px 9px;font-family:var(--mono);font-size:11px;color:var(--ink-mute)}
+  .panel{display:flex;flex-direction:column;gap:16px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-mute);font-weight:600;margin-bottom:12px}
+  .btn{width:100%;background:var(--accent-mute);color:#10130d;border:none;padding:10px;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;font-family:var(--sans);transition:background .15s}
+  .btn:hover{background:var(--accent)}
+  .btn.ghost{background:transparent;border:1px solid var(--line-strong);color:var(--ink-mute)}
+  .btn.ghost:hover{background:var(--panel);color:var(--ink)}
+  .btnrow{display:flex;gap:8px;margin-top:10px}
+  .finetune{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+  .ft-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+  #ftLabel{font-size:12px;color:var(--ink-mute);font-weight:600}
+  .ft-step{background:var(--panel);border:1px solid var(--line-strong);color:var(--ink);padding:4px 10px;border-radius:6px;font-size:11px;font-weight:700;font-family:var(--mono);cursor:pointer}
+  .ft-step:hover{border-color:var(--accent-mute)}
+  .dpad{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(2,40px);gap:6px;justify-content:center;margin:0 auto 10px}
+  .dbtn{background:var(--panel);border:1px solid var(--line-strong);color:var(--ink);border-radius:8px;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
+  .dbtn:hover{border-color:var(--accent-mute);color:var(--accent)}
+  .dbtn:active{background:var(--accent-mute);color:#10130d}
+  .dbtn.up{grid-column:2;grid-row:1}
+  .dbtn.left{grid-column:1;grid-row:2}
+  .dbtn.right{grid-column:3;grid-row:2}
+  .dbtn.down{grid-column:2;grid-row:2}
+  .dbtn:disabled{opacity:.35;cursor:not-allowed}
+  .ft-cycle{display:flex;gap:8px}
+  .ft-cycle .minibtn{flex:1}
+  .histrow{display:flex;gap:8px;margin-top:8px}
+  .histrow .minibtn{flex:1}
+  .histrow .minibtn:disabled{opacity:.35;cursor:not-allowed}
+  .hint{font-size:12px;color:var(--ink-faint);line-height:1.55}
+  .note{font-size:11px;color:var(--ink-faint);border-top:1px solid var(--line);padding-top:11px;margin-top:11px;line-height:1.55}
+  .seg-ctl{display:flex;gap:6px;margin-bottom:12px}
+  .seg-ctl button{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--ink-mute);padding:7px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer}
+  .seg-ctl button.on{background:var(--surface);border-color:var(--accent-mute);color:var(--ink)}
+  .sidehint{font-size:11px;color:var(--ink-faint);line-height:1.5}
+  .mapsel{margin-top:12px;display:flex;flex-direction:column;align-items:center;gap:8px}
+  .map-toggle{display:flex;gap:6px;width:100%}
+  .map-toggle button{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--ink-mute);padding:6px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer}
+  .map-toggle #mapOuter.on{background:var(--surface);border-color:#0e6e8c;color:#1690b0}
+  .map-toggle #mapInner.on{background:var(--surface);border-color:#b3146b;color:#d81f86}
+  #boxmap{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+  #boxmap .hit{cursor:pointer}
+  .map-cap{font-size:11px;color:var(--ink-faint)}
+  .toggles{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+  .tg{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--ink-mute);cursor:pointer}
+  .tg input{accent-color:var(--accent);width:15px;height:15px}
+  .measure{display:flex;flex-direction:column;gap:6px}
+  .axislab{font-size:11px;color:var(--ink-faint);font-family:var(--mono);margin-bottom:3px}
+  .seg{display:flex;height:7px;border-radius:4px;overflow:hidden;background:var(--panel);margin-bottom:8px}
+  .seg .a{background:var(--accent-mute)}.seg .b{background:var(--line-strong)}
+  .mrow{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;padding:2px 0}
+  .mrow .lab{color:var(--ink-mute)}.mrow .val{font-family:var(--mono)}
+  .ratio{font-size:20px;font-weight:600;font-family:var(--mono)}
+  .gradebox{display:flex;flex-direction:column;gap:10px}
+  .gcompany{display:flex;align-items:center;justify-content:space-between;padding:11px 13px;border-radius:8px;background:var(--panel);border:1px solid var(--line)}
+  .gcompany .co{font-size:12px;color:var(--ink-mute);font-weight:600;letter-spacing:.04em}
+  .gcompany .gv{display:flex;align-items:baseline;gap:7px}
+  .gcompany .num{font-size:24px;font-weight:700;font-family:var(--mono);color:var(--ink)}
+  .gcompany .nm{font-size:11px;color:var(--ink-faint)}
+  .gcompany.miss .num{color:var(--ink-faint)}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Card centering grader</h1>
+    <div class="sub">Skew the boxes to match a tilted card &mdash; no separate straighten step needed. The estimated grade updates live from PSA, Beckett, CGC, and TAG centering tables.</div>
+  </header>
+  <div class="layout">
+    <div class="stage empty" id="stage">
+      <div class="drop" id="drop">
+        <div class="ic">&#9635;</div>
+        <b id="dropTitle">Tap to upload, drop, or paste a card image</b>
+        <span>A tilted or angled photo is fine &mdash; skew the boxes to fit</span>
+        <div class="dropbtns">
+          <button class="minibtn" id="bUpload" type="button">Upload</button>
+          <button class="minibtn" id="bCamera" type="button">Camera</button>
+          <button class="minibtn" id="bPaste" type="button">Paste image</button>
+        </div>
+      </div>
+      <div id="vp">
+        <div id="pan"><canvas id="view"></canvas><svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg></div>
+        <div id="loupe"><canvas id="loupeC" width="124" height="124"></canvas><div class="cx"></div><div class="cx h"></div></div>
+        <div class="zlabel" id="zlabel">100%</div>
+        <div class="zbar"><button class="zbtn" id="zout" type="button">&minus;</button><button class="zbtn" id="zfit" type="button">&#9633;</button><button class="zbtn" id="zin" type="button">+</button></div>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+    </div>
+    <div class="panel" id="panel">
+      <div class="card hidden" id="sideCard">
+        <div class="seg-ctl">
+          <button id="sideFront" class="on" type="button">Front</button>
+          <button id="sideBack" type="button">Back</button>
+        </div>
+        <div class="sidehint" id="sideHint"></div>
+      </div>
+      <div class="card hidden" id="ctl">
+        <h2>Centering</h2>
+        <div class="hint">Drag the two dots on each edge onto the card's straight edges; corners are computed where edges cross, so rounded corners don't matter. Use the square move handle <b>&#10021;</b> on each edge to drag the whole line at once in any direction. <b style="color:#1690b0">Outer</b> = card edge, <b style="color:#d81f86">inner</b> = printed art edge.</div>
+        <div class="toggles" style="margin-top:12px">
+          <label class="tg"><input type="checkbox" id="tInner" checked> Show inner (art) frame</label>
+          <label class="tg"><input type="checkbox" id="tGuides" checked> Show centering guides</label>
+        </div>
+        <div class="finetune" id="finetune">
+          <div class="ft-head">
+            <span id="ftLabel">Fine-tune &mdash; tap an edge dot to select</span>
+            <button id="ftStep" class="ft-step" type="button">1px</button>
+          </div>
+          <div class="dpad">
+            <button class="dbtn up" data-dir="up" type="button">&#9650;</button>
+            <button class="dbtn left" data-dir="left" type="button">&#9664;</button>
+            <button class="dbtn right" data-dir="right" type="button">&#9654;</button>
+            <button class="dbtn down" data-dir="down" type="button">&#9660;</button>
+          </div>
+          <div class="mapsel">
+            <div class="map-toggle">
+              <button id="mapOuter" class="on" type="button">Outer</button>
+              <button id="mapInner" type="button">Inner</button>
+            </div>
+            <svg id="boxmap" viewBox="0 0 120 120" width="132" height="132"></svg>
+            <div class="map-cap">Tap a handle to select it</div>
+          </div>
+          <div class="histrow">
+            <button id="undoBtn" class="minibtn" type="button" disabled>&#8630; Undo</button>
+            <button id="redoBtn" class="minibtn" type="button" disabled>Redo &#8631;</button>
+            <button id="centerBtn" class="minibtn" type="button">Reset to center</button>
+          </div>
+        </div>
+        <div class="btnrow"><button class="btn ghost" id="reset">New image</button></div>
+      </div>
+      <div class="card hidden" id="meas">
+        <h2>Measured centering &mdash; <span id="sideLabel">front</span></h2>
+        <div class="measure">
+          <div class="axislab">Left / right</div>
+          <div class="seg"><div class="a" id="segLR_a"></div><div class="b" id="segLR_b"></div></div>
+          <div class="mrow"><span class="lab">Horizontal</span><span class="val" id="mLR">&mdash;</span></div>
+          <div class="axislab" style="margin-top:6px">Top / bottom</div>
+          <div class="seg"><div class="a" id="segTB_a"></div><div class="b" id="segTB_b"></div></div>
+          <div class="mrow"><span class="lab">Vertical</span><span class="val" id="mTB">&mdash;</span></div>
+          <div class="mrow" style="border-top:1px solid var(--line);padding-top:9px;margin-top:3px"><span class="lab">Worst axis</span><span class="ratio" id="mWorst">&mdash;</span></div>
+        </div>
+      </div>
+      <div class="card hidden" id="gcard">
+        <h2>Estimated grade (centering only)</h2>
+        <div class="gradebox" id="grades"></div>
+        <div class="note">This is the highest grade each company's <b style="color:var(--ink-mute)">centering</b> table allows for the worst measured axis, using your uploaded metrics. Final grades also weigh corners, edges, and surface, which a photo can't capture. TAG's intermediate values and CGC's sub-Mint rows are interpolated, not published &mdash; treat those as estimates.</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+const GRADES={"BGS": [{"g": "Pristine 10", "n": "10", "f": "50/50", "b": "60/40", "fw": 1.0, "bw": 1.5}, {"g": "Gem Mint 9.5", "n": "9.5", "f": "50/50 to 55/45", "b": "60/40", "fw": 1.2222, "bw": 1.5}, {"g": "Mint 9", "n": "9", "f": "55/45", "b": "70/30", "fw": 1.2222, "bw": 2.3333}, {"g": "Near Mint/Mint 8.5", "n": "8.5", "f": "55/45 to 60/40", "b": "70/30 to 80/20", "fw": 1.5, "bw": 4.0}, {"g": "Near Mint/Mint 8", "n": "8", "f": "60/40", "b": "80/20", "fw": 1.5, "bw": 4.0}, {"g": "Near Mint 7.5", "n": "7.5", "f": "60/40 to 65/35", "b": "80/20 to 90/10", "fw": 1.8571, "bw": 9.0}, {"g": "Near Mint 7", "n": "7", "f": "65/35", "b": "90/10", "fw": 1.8571, "bw": 9.0}, {"g": "Excellent Mint 6.5", "n": "6.5", "f": "65/35 to 70/30", "b": "90/10 to 95/5", "fw": 2.3333, "bw": 19.0}, {"g": "Excellent Mint 6", "n": "6", "f": "70/30", "b": "95/5", "fw": 2.3333, "bw": 19.0}, {"g": "Excellent 5.5", "n": "5.5", "f": "70/30 to 75/25", "b": "95/5", "fw": 3.0, "bw": 19.0}, {"g": "Excellent 5", "n": "5", "f": "75/25", "b": "95/5", "fw": 3.0, "bw": 19.0}, {"g": "Very Good/Excellent 4.5", "n": "4.5", "f": "75/25 to 80/20", "b": "95/5 to 100/0", "fw": 4.0, "bw": 999.0}, {"g": "Very Good/Excellent 4", "n": "4", "f": "80/20", "b": "100/0", "fw": 4.0, "bw": 999.0}, {"g": "Very Good 3.5", "n": "3.5", "f": "80/20 to 85/15", "b": "100/0", "fw": 5.6667, "bw": 999.0}, {"g": "Very Good 3", "n": "3", "f": "85/15", "b": "100/0", "fw": 5.6667, "bw": 999.0}, {"g": "Good 2.5", "n": "2.5", "f": "85/15 to 90/10", "b": "100/0 to Offcut", "fw": 9.0, "bw": 999.0}, {"g": "Good 2", "n": "2", "f": "90/10", "b": "100/0 or Offcut", "fw": 9.0, "bw": 999.0}, {"g": "Poor/Fair 1.5", "n": "1.5", "f": "90/10 to 100/0", "b": "100/0 or Offcut", "fw": 999.0, "bw": 999.0}, {"g": "Poor 1", "n": "1", "f": "100/0 or Offcut", "b": "100/0 or Offcut", "fw": 999.0, "bw": 999.0}], "PSA": [{"g": "Gem Mint 10", "n": "10", "f": "55/45", "b": "75/25", "fw": 1.2222, "bw": 3.0}, {"g": "Mint 9", "n": "9", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Near Mint-Mint 8", "n": "8", "f": "65/35", "b": "90/10", "fw": 1.8571, "bw": 9.0}, {"g": "Near Mint 7", "n": "7", "f": "70/30", "b": "90/10", "fw": 2.3333, "bw": 9.0}, {"g": "Excellent-Mint 6", "n": "6", "f": "80/20", "b": "90/10", "fw": 4.0, "bw": 9.0}, {"g": "Excellent 5", "n": "5", "f": "85/15", "b": "90/10", "fw": 5.6667, "bw": 9.0}, {"g": "Very Good-Excellent 4", "n": "4", "f": "85/15", "b": "90/10", "fw": 5.6667, "bw": 9.0}, {"g": "Very Good 3", "n": "3", "f": "90/10", "b": "90/10", "fw": 9.0, "bw": 9.0}, {"g": "Good 2", "n": "2", "f": "90/10", "b": "90/10", "fw": 9.0, "bw": 9.0}, {"g": "Fair 1.5", "n": "1.5", "f": "90/10", "b": "90/10", "fw": 9.0, "bw": 9.0}, {"g": "Poor 1", "n": "1", "f": "90/10", "b": "90/10", "fw": 9.0, "bw": 9.0}], "TAG": [{"g": "Pristine 10", "n": "10", "f": "51/49", "b": "54.5/45.5", "fw": 1.0408, "bw": 1.1978}, {"g": "Gem Mint 10", "n": "10", "f": "55/45", "b": "70/30", "fw": 1.2222, "bw": 2.3333}, {"g": "Mint 9", "n": "9", "f": "60/40", "b": "95/5", "fw": 1.5, "bw": 19.0}, {"g": "Near Mint-Mint+ 8.5", "n": "8.5", "f": "62.5/37.5", "b": "95/5", "fw": 1.6667, "bw": 19.0}, {"g": "Near Mint-Mint 8", "n": "8", "f": "65/35", "b": "95/5", "fw": 1.8571, "bw": 19.0}, {"g": "Near Mint+ 7.5", "n": "7.5", "f": "67.5/32.5", "b": "95/5", "fw": 2.0769, "bw": 19.0}, {"g": "Near Mint 7", "n": "7", "f": "70/30", "b": "95/5", "fw": 2.3333, "bw": 19.0}, {"g": "Excellent-Mint+ 6.5", "n": "6.5", "f": "72.5/27.5", "b": "95/5", "fw": 2.6364, "bw": 19.0}, {"g": "Excellent-Mint 6", "n": "6", "f": "75/25", "b": "95/5", "fw": 3.0, "bw": 19.0}, {"g": "Excellent+ 5.5", "n": "5.5", "f": "77.5/22.5", "b": "95/5", "fw": 3.4444, "bw": 19.0}, {"g": "Excellent 5", "n": "5", "f": "80/20", "b": "95/5", "fw": 4.0, "bw": 19.0}, {"g": "Very Good-Excellent+ 4.5", "n": "4.5", "f": "82.5/17.5", "b": "95/5", "fw": 4.7143, "bw": 19.0}, {"g": "Very Good-Excellent 4", "n": "4", "f": "85/15", "b": "95/5", "fw": 5.6667, "bw": 19.0}, {"g": "Very Good+ 3.5", "n": "3.5", "f": "87.5/12.5", "b": "95/5", "fw": 7.0, "bw": 19.0}, {"g": "Very Good 3", "n": "3", "f": "90/10", "b": "95/5", "fw": 9.0, "bw": 19.0}, {"g": "Good+ 2.5", "n": "2.5", "f": "92.5/7.5", "b": "95/5", "fw": 12.3333, "bw": 19.0}, {"g": "Good 2", "n": "2", "f": "95/5", "b": "95/5", "fw": 19.0, "bw": 19.0}, {"g": "Fair 1.5", "n": "1.5", "f": "95/5 to 98.33/1.67", "b": "95/5", "fw": 58.8802, "bw": 19.0}, {"g": "Poor 1", "n": "1", "f": "98.33/1.67 to Offcut", "b": "95/5", "fw": 999.0, "bw": 19.0}], "CGC": [{"g": "Pristine 10", "n": "10", "f": "50/50", "b": "50/50", "fw": 1.0, "bw": 1.0}, {"g": "Gem Mint 10", "n": "10", "f": "55/45", "b": "75/25", "fw": 1.2222, "bw": 3.0}, {"g": "Mint+ 9.5", "n": "9.5", "f": "55/45 to 60/40", "b": "75/25 to 90/10", "fw": 1.5, "bw": 9.0}, {"g": "Mint 9", "n": "9", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Near Mint/Mint+ 8.5", "n": "8.5", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Near Mint/Mint 8", "n": "8", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Near Mint+ 7.5", "n": "7.5", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Near Mint 7", "n": "7", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Excellent/Near Mint+ 6.5", "n": "6.5", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Excellent/Near Mint 6", "n": "6", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Excellent+ 5.5", "n": "5.5", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Excellent 5", "n": "5", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Very Good/Excellent+ 4.5", "n": "4.5", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Very Good/Excellent 4", "n": "4", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Very Good+ 3.5", "n": "3.5", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Very Good 3", "n": "3", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Good 2", "n": "2", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Fair 1.5", "n": "1.5", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}, {"g": "Poor 1", "n": "1", "f": "60/40", "b": "90/10", "fw": 1.5, "bw": 9.0}]};
+const $=id=>document.getElementById(id);
+const stage=$('stage'),drop=$('drop'),vp=$('vp'),pan=$('pan'),view=$('view'),ov=$('overlay'),
+  file=$('file'),cam=$('cam'),loupe=$('loupe'),loupeC=$('loupeC'),lctx=loupeC.getContext('2d');
+const ctx=view.getContext('2d',{willReadFrequently:true});
+// Line colors — chosen for strong contrast against typical card imagery (yellows/reds/whites)
+// and clearly distinct from each other. Outer = deep teal-blue, inner = dark magenta.
+const COL_OUTER='#0e6e8c';   // deep teal-blue (card edge)
+const COL_INNER='#b3146b';   // dark magenta (art edge)
+let baseW=0,baseH=0,zoom=1,panX=0,panY=0;
+let side='front';
+let selected=null; // {box:'outer'|'inner', edge, i}
+let images={front:null,back:null};       // separate photo per side
+let store={front:null,back:null};
+function srcImg(){return images[side];}   // current side's image
+// undo/redo history per side, max 5 each
+const HIST_MAX=5;
+let hist={front:{undo:[],redo:[]},back:{undo:[],redo:[]}};
+function snapshot(){return JSON.stringify(store[side]);}
+function applySnap(str){store[side]=JSON.parse(str);}
+let pendingSnap=null, dragMoved=false;
+// push a specific pre-change snapshot (used by drag, which records state before moving)
+function commitSnap(str){
+  const h=hist[side];
+  h.undo.push(str);
+  if(h.undo.length>HIST_MAX)h.undo.shift();
+  h.redo.length=0;
+  updateHistButtons();
+}
+// call BEFORE mutating, to record the current state for undo
+function pushHistory(){commitSnap(snapshot());}
+function undo(){
+  const h=hist[side];if(!h.undo.length)return;
+  h.redo.push(snapshot());if(h.redo.length>HIST_MAX)h.redo.shift();
+  applySnap(h.undo.pop());
+  updateHistButtons();render();
+}
+function redo(){
+  const h=hist[side];if(!h.redo.length)return;
+  h.undo.push(snapshot());if(h.undo.length>HIST_MAX)h.undo.shift();
+  applySnap(h.redo.pop());
+  updateHistButtons();render();
+}
+function updateHistButtons(){
+  const h=hist[side];
+  const u=$('undoBtn'),r=$('redoBtn');
+  if(u)u.disabled=!h.undo.length;
+  if(r)r.disabled=!h.redo.length;
+}
+function clearHistory(){hist={front:{undo:[],redo:[]},back:{undo:[],redo:[]}};updateHistButtons();}
+
+stage.addEventListener('click',e=>{if(!srcImg()&&!e.target.closest('.minibtn'))file.click();});
+file.addEventListener('change',e=>{if(e.target.files[0])loadFile(e.target.files[0]);});
+cam.addEventListener('change',e=>{if(e.target.files[0])loadFile(e.target.files[0]);});
+stage.addEventListener('dragover',e=>e.preventDefault());
+stage.addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files[0])loadFile(e.dataTransfer.files[0]);});
+$('bUpload').addEventListener('click',e=>{e.stopPropagation();file.click();});
+$('bCamera').addEventListener('click',e=>{e.stopPropagation();cam.click();});
+$('bPaste').addEventListener('click',async e=>{e.stopPropagation();try{if(!navigator.clipboard||!navigator.clipboard.read){alert('This browser blocks clipboard reads here. Use Upload, or Ctrl/Cmd+V.');return;}const items=await navigator.clipboard.read();for(const it of items){const t=it.types.find(x=>x.startsWith('image/'));if(t){loadFile(await it.getType(t));return;}}alert('No image on the clipboard.');}catch(err){alert('Could not read the clipboard. Use Upload, or Ctrl/Cmd+V.');}});
+window.addEventListener('paste',e=>{const items=e.clipboardData&&e.clipboardData.items;if(!items)return;for(const it of items){if(it.type.startsWith('image/')){const f=it.getAsFile();if(f){loadFile(f);e.preventDefault();return;}}}});
+function loadFile(f){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{images[side]=i;openSide();};i.src=r.result;};r.readAsDataURL(f);}
+
+function fitImage(){
+  const im=srcImg();
+  const avail=Math.max(280,stage.clientWidth-2),maxW=Math.min(760,avail),maxH=560;
+  const s=Math.min(maxW/im.width,maxH/im.height,1);
+  baseW=Math.round(im.width*s);baseH=Math.round(im.height*s);
+  view.width=baseW;view.height=baseH;ctx.drawImage(im,0,0,baseW,baseH);
+  pan.style.width=baseW+'px';pan.style.height=baseH+'px';
+  ov.setAttribute('viewBox','0 0 '+baseW+' '+baseH);ov.style.width=baseW+'px';ov.style.height=baseH+'px';
+  vp.style.height=baseH+'px';zoom=1;panX=0;panY=0;applyTransform();
+}
+function applyTransform(){pan.style.transform='translate('+panX+'px,'+panY+'px) scale('+zoom+')';$('zlabel').textContent=Math.round(zoom*100)+'%';}
+function clampPan(){const vw=vp.clientWidth,vh=vp.clientHeight,cw=baseW*zoom,ch=baseH*zoom;if(cw<=vw)panX=(vw-cw)/2;else panX=Math.min(0,Math.max(vw-cw,panX));if(ch<=vh)panY=(vh-ch)/2;else panY=Math.min(0,Math.max(vh-ch,panY));}
+function setZoom(z,cx,cy){const vw=vp.clientWidth,vh=vp.clientHeight;cx=cx==null?vw/2:cx;cy=cy==null?vh/2:cy;const ix=(cx-panX)/zoom,iy=(cy-panY)/zoom;zoom=Math.min(8,Math.max(1,z));panX=cx-ix*zoom;panY=cy-iy*zoom;clampPan();applyTransform();}
+$('zin').addEventListener('click',()=>setZoom(zoom*1.4));
+$('zout').addEventListener('click',()=>setZoom(zoom/1.4));
+$('zfit').addEventListener('click',()=>setZoom(1));
+vp.addEventListener('wheel',e=>{e.preventDefault();const r=vp.getBoundingClientRect();setZoom(zoom*(e.deltaY<0?1.15:.87),e.clientX-r.left,e.clientY-r.top);},{passive:false});
+function toCanvas(cx,cy){const r=vp.getBoundingClientRect();return{x:(cx-r.left-panX)/zoom,y:(cy-r.top-panY)/zoom};}
+
+let ptrs=new Map(),pinchStart=null,panStart=null,drag=null;
+const HIT=12; // hit radius in canvas px
+const EDGES=['T','R','B','L'];
+function eachHandle(s,box,fn){EDGES.forEach(ed=>{s[box][ed].forEach((p,i)=>fn(box,ed,i,p));});}
+function edgeMid(s,box,ed){const e=s[box][ed];return{x:(e[0].x+e[1].x)/2,y:(e[0].y+e[1].y)/2};}
+function hitTest(cx,cy){
+  const c=toCanvas(cx,cy),s=store[side];if(!s)return null;
+  const showInner=$('tInner').checked;
+  let candidates=[];
+  const consider=(box)=>{
+    eachHandle(s,box,(b,ed,i,p)=>{const d=Math.hypot(p.x-c.x,p.y-c.y);if(d<=HIT)candidates.push({box:b,edge:ed,i,d});});
+    EDGES.forEach(ed=>{const m=edgeMid(s,box,ed);const d=Math.hypot(m.x-c.x,m.y-c.y);if(d<=HIT+2)candidates.push({box,edge:ed,i:'mid',d});});
+  };
+  consider('outer'); if(showInner)consider('inner');
+  if(!candidates.length)return null;
+  if(selected){const sel=candidates.find(h=>h.box===selected.box&&h.edge===selected.edge&&h.i===selected.i);if(sel)return sel;}
+  candidates.sort((a,b)=>a.d-b.d);
+  return candidates[0];
+}
+vp.addEventListener('pointerdown',e=>{
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const hit=hitTest(e.clientX,e.clientY);
+  if(hit){pendingSnap=snapshot();dragMoved=false;selected={box:hit.box,edge:hit.edge,i:hit.i};mapBox=hit.box;drag={box:hit.box,edge:hit.edge,i:hit.i,id:e.pointerId};vp.setPointerCapture(e.pointerId);updateFT();renderMap();render();showLoupe(e.clientX,e.clientY);return;}
+  if(ptrs.size===1)panStart={x:e.clientX,y:e.clientY,px:panX,py:panY};
+  if(ptrs.size===2){const a=[...ptrs.values()];pinchStart={d:dist(a[0],a[1]),z:zoom,mx:(a[0].x+a[1].x)/2,my:(a[0].y+a[1].y)/2};panStart=null;}
+});
+vp.addEventListener('pointermove',e=>{if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(drag&&drag.id===e.pointerId){dragMoved=true;moveHandle(e.clientX,e.clientY);showLoupe(e.clientX,e.clientY);return;}if(pinchStart&&ptrs.size>=2){const a=[...ptrs.values()];const d=dist(a[0],a[1]);const r=vp.getBoundingClientRect();setZoom(pinchStart.z*(d/pinchStart.d),pinchStart.mx-r.left,pinchStart.my-r.top);return;}if(panStart&&!drag&&ptrs.size===1&&zoom>1){panX=panStart.px+(e.clientX-panStart.x);panY=panStart.py+(e.clientY-panStart.y);clampPan();applyTransform();}});
+function endPtr(e){ptrs.delete(e.pointerId);if(drag&&drag.id===e.pointerId){if(dragMoved&&pendingSnap){commitSnap(pendingSnap);}pendingSnap=null;dragMoved=false;drag=null;hideLoupe();render();}if(ptrs.size<2)pinchStart=null;if(ptrs.size===0)panStart=null;}
+vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endPtr);
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+
+// Core loupe renderer: takes a canvas-space point and the screen point to anchor the loupe near.
+function showLoupeAt(canvasPt, screenX, screenY){
+  const r=vp.getBoundingClientRect(),lz=2.8,size=124;
+  lctx.clearRect(0,0,size,size);lctx.imageSmoothingEnabled=false;
+  const sw=size/lz,sh=size/lz;
+  lctx.drawImage(view,canvasPt.x-sw/2,canvasPt.y-sh/2,sw,sh,0,0,size,size);
+  let lx=screenX-r.left-size-16,ly=screenY-r.top-size-16;
+  if(lx<6)lx=screenX-r.left+16;if(ly<6)ly=screenY-r.top+16;
+  // keep loupe within the viewport bounds
+  lx=Math.max(6,Math.min(vp.clientWidth-size-6,lx));
+  ly=Math.max(6,Math.min(vp.clientHeight-size-6,ly));
+  loupe.style.display='block';loupe.style.left=lx+'px';loupe.style.top=ly+'px';
+}
+// During drag: pointer drives both the magnified center and the loupe anchor.
+function showLoupe(cx,cy){showLoupeAt(toCanvas(cx,cy),cx,cy);}
+// During D-pad/keyboard nudge: center on the selected handle, anchored at its on-screen position.
+function selectedHandlePoint(){
+  if(!selected)return null;
+  const s=store[side];if(!s)return null;
+  if(selected.i==='mid'){const e=s[selected.box][selected.edge];return{x:(e[0].x+e[1].x)/2,y:(e[0].y+e[1].y)/2};}
+  return s[selected.box][selected.edge][selected.i];
+}
+function showLoupeForSelected(){
+  const p=selectedHandlePoint();if(!p)return;
+  const r=vp.getBoundingClientRect();
+  const sx=r.left+panX+p.x*zoom, sy=r.top+panY+p.y*zoom;
+  showLoupeAt(p,sx,sy);
+}
+let loupeHideTimer=null;
+function flashLoupeForSelected(){
+  showLoupeForSelected();
+  if(loupeHideTimer)clearTimeout(loupeHideTimer);
+  loupeHideTimer=setTimeout(hideLoupe,700);  // lingers after the last nudge, then fades
+}
+function hideLoupe(){loupe.style.display='none';if(loupeHideTimer){clearTimeout(loupeHideTimer);loupeHideTimer=null;}}
+
+// Show the current side: if it has an image, show image+guides; otherwise show the upload drop state.
+function openSide(){
+  selected=null;
+  $('sideCard').classList.remove('hidden');
+  setSideButtons();
+  if(srcImg()){
+    $('ctl').classList.remove('hidden');$('meas').classList.remove('hidden');$('gcard').classList.remove('hidden');
+    stage.classList.remove('empty');drop.style.display='none';vp.classList.add('on');
+    fitImage();ensureQuads(false);updateFT();updateHistButtons();renderMap();render();
+    $('sideHint').textContent=side==='front'?'Front photo \u2014 graded against front centering tolerances.':'Back photo \u2014 graded against back centering tolerances.';
+  }else{
+    $('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');
+    stage.classList.add('empty');drop.style.display='';vp.classList.remove('on');
+    ov.innerHTML='';
+    $('dropTitle').textContent=side==='back'?'Upload the back of the card':'Tap to upload, drop, or paste a card image';
+    $('sideHint').textContent=side==='back'?'No back photo yet \u2014 upload one to grade the back. Front is saved.':'Front side.';
+  }
+}
+$('reset').addEventListener('click',()=>{images={front:null,back:null};store={front:null,back:null};selected=null;clearHistory();updateFT();side='front';setSideButtons();stage.classList.add('empty');drop.style.display='';vp.classList.remove('on');$('sideCard').classList.add('hidden');$('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');file.value='';cam.value='';ov.innerHTML='';$('dropTitle').textContent='Tap to upload, drop, or paste a card image';});
+$('tInner').addEventListener('change',render);
+$('tGuides').addEventListener('change',render);
+$('sideFront').addEventListener('click',()=>{side='front';openSide();});
+$('sideBack').addEventListener('click',()=>{side='back';openSide();});
+function setSideButtons(){$('sideFront').classList.toggle('on',side==='front');$('sideBack').classList.toggle('on',side==='back');$('sideLabel').textContent=side;}
+
+function ensureQuads(redo){
+  if(store[side]&&!redo)return;
+  store[side]=defaultBoxes();
+}
+// Box model: each box = {T:[p,p],R:[p,p],B:[p,p],L:[p,p]} — two points per edge on the straight runs.
+function mkBox(x0,y0,x1,y1){
+  const ex=(x1-x0)*0.18, ey=(y1-y0)*0.18;
+  return {
+    T:[{x:x0+ex,y:y0},{x:x1-ex,y:y0}],
+    R:[{x:x1,y:y0+ey},{x:x1,y:y1-ey}],
+    B:[{x:x1-ex,y:y1},{x:x0+ex,y:y1}],
+    L:[{x:x0,y:y1-ey},{x:x0,y:y0+ey}]
+  };
+}
+// Centered default: two nested rectangles in the middle of the image, all handles visible.
+function defaultBoxes(){
+  const ow=baseW*0.5, oh=baseH*0.6;
+  const ox=(baseW-ow)/2, oy=(baseH-oh)/2;
+  const pad=Math.min(ow,oh)*0.14;
+  return {
+    outer:mkBox(ox,oy,ox+ow,oy+oh),
+    inner:mkBox(ox+pad,oy+pad,ox+ow-pad,oy+oh-pad)
+  };
+}
+
+function moveHandle(cx,cy){
+  const p=toCanvas(cx,cy);
+  const px=Math.max(0,Math.min(baseW,p.x)),py=Math.max(0,Math.min(baseH,p.y));
+  if(drag.i==='mid'){ slideEdge(drag.box,drag.edge,px,py); }
+  else { store[side][drag.box][drag.edge][drag.i]={x:px,y:py}; }
+  render();
+}
+// Move a whole edge so its midpoint follows the pointer (both endpoints translate together, any direction).
+function slideEdge(box,edge,px,py){
+  const e=store[side][box][edge];
+  const cx=(e[0].x+e[1].x)/2, cy=(e[0].y+e[1].y)/2;
+  const tx=px-cx, ty=py-cy;
+  e[0].x+=tx; e[0].y+=ty; e[1].x+=tx; e[1].y+=ty;
+  clampPt(e[0]); clampPt(e[1]);
+}
+function clampPt(p){p.x=Math.max(0,Math.min(baseW,p.x));p.y=Math.max(0,Math.min(baseH,p.y));}
+
+let ftStep=1;
+const EDGE_NAMES={T:'top',R:'right',B:'bottom',L:'left'};
+function updateFT(){
+  const dis=!selected;
+  document.querySelectorAll('.dbtn').forEach(b=>b.disabled=dis);
+  if(selected){
+    const boxName=selected.box==='outer'?'Outer':'Inner';
+    if(selected.i==='mid') $('ftLabel').innerHTML=boxName+' '+EDGE_NAMES[selected.edge]+' edge \u00b7 whole line';
+    else $('ftLabel').innerHTML=boxName+' '+EDGE_NAMES[selected.edge]+' edge \u00b7 pt '+(selected.i+1);
+  }else{
+    $('ftLabel').textContent='Fine-tune \u2014 tap a dot or edge bar to select';
+  }
+}
+function nudge(dir){
+  if(!selected)return;
+  const d=ftStep*(dir==='up'?-1:dir==='down'?1:0);
+  const dxs=ftStep*(dir==='left'?-1:dir==='right'?1:0);
+  if(selected.i==='mid'){
+    // translate both endpoints by the raw delta (free direction)
+    const e=store[side][selected.box][selected.edge];
+    e[0].x+=dxs; e[0].y+=d; e[1].x+=dxs; e[1].y+=d;
+    clampPt(e[0]); clampPt(e[1]);
+  }else{
+    const p=store[side][selected.box][selected.edge][selected.i];
+    p.x+=dxs; p.y+=d; clampPt(p);
+  }
+  render();
+  flashLoupeForSelected();
+}
+let holdTimer=null,holdInterval=null;
+function startHold(dir){
+  stopHold();
+  pushHistory();                    // one undo entry per press, not per repeat tick
+  nudge(dir);                       // immediate first step
+  holdTimer=setTimeout(()=>{        // then accelerate into continuous repeat
+    holdInterval=setInterval(()=>nudge(dir),40);
+  },350);
+}
+function stopHold(){
+  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
+  if(holdInterval){clearInterval(holdInterval);holdInterval=null;}
+}
+document.querySelectorAll('.dbtn').forEach(b=>{
+  b.addEventListener('pointerdown',e=>{e.preventDefault();if(b.disabled)return;startHold(b.dataset.dir);});
+  b.addEventListener('pointerup',stopHold);
+  b.addEventListener('pointerleave',stopHold);
+  b.addEventListener('pointercancel',stopHold);
+});
+window.addEventListener('pointerup',stopHold);
+window.addEventListener('blur',stopHold);
+$('ftStep').addEventListener('click',()=>{ftStep=ftStep===1?5:1;$('ftStep').textContent=ftStep+'px';});
+
+// ---- Box-map target selector ----
+let mapBox='outer';   // which box the map is targeting
+$('mapOuter').addEventListener('click',()=>{mapBox='outer';renderMap();});
+$('mapInner').addEventListener('click',()=>{mapBox='inner';renderMap();});
+// layout of map targets in the 120x120 viewBox: card rect inset at 18..102
+const MAP={x0:18,y0:18,x1:102,y1:102};
+// returns the on-map position of a handle (edge dots + midpoints), mirroring real geometry
+function mapPos(edge,i){
+  const{x0,y0,x1,y1}=MAP;
+  const t=0.28,u=0.72;  // dot positions along each edge (inset from corners)
+  if(edge==='T'){const xs=[x0+(x1-x0)*t,x0+(x1-x0)*u];return i==='mid'?{x:(x0+x1)/2,y:y0}:{x:xs[i],y:y0};}
+  if(edge==='B'){const xs=[x1-(x1-x0)*t,x1-(x1-x0)*u];return i==='mid'?{x:(x0+x1)/2,y:y1}:{x:xs[i],y:y1};}
+  if(edge==='R'){const ys=[y0+(y1-y0)*t,y0+(y1-y0)*u];return i==='mid'?{x:x1,y:(y0+y1)/2}:{x:x1,y:ys[i]};}
+  const ys=[y1-(y1-y0)*t,y1-(y1-y0)*u];return i==='mid'?{x:x0,y:(y0+y1)/2}:{x:x0,y:ys[i]};
+}
+function renderMap(){
+  const bm=$('boxmap');if(!bm)return;
+  $('mapOuter').classList.toggle('on',mapBox==='outer');
+  $('mapInner').classList.toggle('on',mapBox==='inner');
+  const col=mapBox==='outer'?COL_OUTER:COL_INNER;
+  const{x0,y0,x1,y1}=MAP;
+  let s='<rect x="'+x0+'" y="'+y0+'" width="'+(x1-x0)+'" height="'+(y1-y0)+'" rx="6" fill="none" stroke="'+col+'" stroke-width="1.4" stroke-dasharray="5 4"/>';
+  const targets=[];
+  EDGES.forEach(ed=>{['mid',0,1].forEach(i=>targets.push({edge:ed,i}));});
+  targets.forEach(t=>{
+    const p=mapPos(t.edge,t.i);
+    const sel=selected&&selected.box===mapBox&&selected.edge===t.edge&&selected.i===t.i;
+    if(t.i==='mid'){
+      s+='<rect class="hit" data-edge="'+t.edge+'" data-i="mid" x="'+(p.x-6)+'" y="'+(p.y-6)+'" width="12" height="12" rx="3" fill="'+(sel?col:'transparent')+'" stroke="'+col+'" stroke-width="1.6"/>';
+    }else{
+      s+='<circle class="hit" data-edge="'+t.edge+'" data-i="'+t.i+'" cx="'+p.x+'" cy="'+p.y+'" r="6" fill="'+(sel?col:'#1c1c1a')+'" stroke="'+col+'" stroke-width="1.8"/>';
+    }
+    // larger invisible hit pad
+    s+='<circle class="hit" data-edge="'+t.edge+'" data-i="'+t.i+'" cx="'+p.x+'" cy="'+p.y+'" r="11" fill="transparent"/>';
+  });
+  bm.innerHTML=s;
+  bm.querySelectorAll('.hit').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const i=el.dataset.i, ix=(i==='mid')?'mid':+i;
+      selected={box:mapBox,edge:el.dataset.edge,i:ix};
+      updateFT();render();renderMap();flashLoupeForSelected();
+    });
+  });
+}
+let keyHeld=false;
+window.addEventListener('keydown',e=>{
+  if(!selected)return;
+  const map={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right'};
+  if(map[e.key]){e.preventDefault();if(!keyHeld){pushHistory();keyHeld=true;}nudge(map[e.key]);}
+});
+window.addEventListener('keyup',e=>{if(e.key.startsWith('Arrow'))keyHeld=false;});
+$('undoBtn').addEventListener('click',undo);
+$('redoBtn').addEventListener('click',redo);
+$('centerBtn').addEventListener('click',()=>{pushHistory();store[side]=defaultBoxes();selected=null;updateFT();render();});
+
+// intersection of line through A,B and line through C,D
+function intersect(A,B,C,D){
+  const a1=B.y-A.y,b1=A.x-B.x,c1=a1*A.x+b1*A.y;
+  const a2=D.y-C.y,b2=C.x-D.x,c2=a2*C.x+b2*C.y;
+  const det=a1*b2-a2*b1;
+  if(Math.abs(det)<1e-6)return {x:(A.x+C.x)/2,y:(A.y+C.y)/2};
+  return {x:(b2*c1-b1*c2)/det, y:(a1*c2-a2*c1)/det};
+}
+// computed corners from edge lines: TL=T∩L, TR=T∩R, BR=B∩R, BL=B∩L
+function corners(box){
+  return {
+    TL:intersect(box.T[0],box.T[1],box.L[0],box.L[1]),
+    TR:intersect(box.T[0],box.T[1],box.R[0],box.R[1]),
+    BR:intersect(box.B[0],box.B[1],box.R[0],box.R[1]),
+    BL:intersect(box.B[0],box.B[1],box.L[0],box.L[1])
+  };
+}
+
+function render(){
+  const s=store[side];if(!s)return;
+  const showInner=$('tInner').checked,showGuides=$('tGuides').checked;
+  let parts=[];
+  const selBox=selected?selected.box:null;
+  if(selBox!=='outer')parts.push(boxSVG(s.outer,COL_OUTER,'outer'));
+  if(showInner&&selBox!=='inner')parts.push(boxSVG(s.inner,COL_INNER,'inner'));
+  if(showGuides){
+    const co=corners(s.outer),ci=corners(s.inner);
+    const moT=mid(co.TL,co.TR),moB=mid(co.BL,co.BR),moL=mid(co.TL,co.BL),moR=mid(co.TR,co.BR);
+    const miT=mid(ci.TL,ci.TR),miB=mid(ci.BL,ci.BR),miL=mid(ci.TL,ci.BL),miR=mid(ci.TR,ci.BR);
+    parts.push(line(moL,moR,'#ffffff22',1,'4 4'));
+    parts.push(line(moT,moB,'#ffffff22',1,'4 4'));
+    parts.push(line(moL,miL,COL_OUTER,3,'5 4'),line(miR,moR,COL_OUTER,3,'5 4'));
+    parts.push(line(moT,miT,COL_INNER,3,'5 4'),line(miB,moB,COL_INNER,3,'5 4'));
+  }
+  if(selBox==='outer')parts.push(boxSVG(s.outer,COL_OUTER,'outer'));
+  if(showInner&&selBox==='inner')parts.push(boxSVG(s.inner,COL_INNER,'inner'));
+  ov.innerHTML=parts.join('');
+  measure();
+}
+function mid(a,b){return{x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
+function line(a,b,c,w,dash){return '<line x1="'+a.x+'" y1="'+a.y+'" x2="'+b.x+'" y2="'+b.y+'" stroke="'+c+'" stroke-width="'+w+'"'+(dash?' stroke-dasharray="'+dash+'"':'')+' opacity="0.85"/>';}
+
+// extend a segment A-B outward by factor so edge lines visibly project past the rounding
+function extend(A,B,f){return [{x:A.x-(B.x-A.x)*f,y:A.y-(B.y-A.y)*f},{x:B.x+(B.x-A.x)*f,y:B.y+(B.y-A.y)*f}];}
+function boxSVG(box,color,id){
+  const cn=corners(box);
+  // computed corner crosshairs (derived, not draggable)
+  let s='';
+  ['TL','TR','BR','BL'].forEach(k=>{const p=cn[k];const a=8,g=3;
+    s+='<g opacity="0.9">'
+      +'<line x1="'+(p.x-a)+'" y1="'+p.y+'" x2="'+(p.x-g)+'" y2="'+p.y+'" stroke="'+color+'" stroke-width="1.4"/>'
+      +'<line x1="'+(p.x+g)+'" y1="'+p.y+'" x2="'+(p.x+a)+'" y2="'+p.y+'" stroke="'+color+'" stroke-width="1.4"/>'
+      +'<line x1="'+p.x+'" y1="'+(p.y-a)+'" x2="'+p.x+'" y2="'+(p.y-g)+'" stroke="'+color+'" stroke-width="1.4"/>'
+      +'<line x1="'+p.x+'" y1="'+(p.y+g)+'" x2="'+p.x+'" y2="'+(p.y+a)+'" stroke="'+color+'" stroke-width="1.4"/>'
+      +'</g>';
+  });
+  // the four edge lines, extended so you can see them project toward the corners
+  EDGES.forEach(ed=>{
+    const e=box[ed];const ext=extend(e[0],e[1],0.35);
+    s+='<line x1="'+ext[0].x+'" y1="'+ext[0].y+'" x2="'+ext[1].x+'" y2="'+ext[1].y+'" stroke="'+color+'" stroke-width="1.6" stroke-dasharray="7 5" opacity="0.95"/>';
+  });
+  // edge handles (draggable): two round endpoint dots per edge
+  EDGES.forEach(ed=>{
+    box[ed].forEach((p,i)=>{
+      const active=drag&&drag.box===id&&drag.edge===ed&&drag.i===i;
+      const isSel=selected&&selected.box===id&&selected.edge===ed&&selected.i===i;
+      const r=isSel?6:5, op=active?0.4:1;
+      if(isSel)s+='<circle cx="'+p.x+'" cy="'+p.y+'" r="'+(r+5)+'" fill="none" stroke="'+color+'" stroke-width="1" stroke-dasharray="2 3" opacity="0.7"/>';
+      s+='<g opacity="'+op+'"><circle cx="'+p.x+'" cy="'+p.y+'" r="'+r+'" fill="#1c1c1a" stroke="'+color+'" stroke-width="2"/><circle cx="'+p.x+'" cy="'+p.y+'" r="1.4" fill="'+color+'"/></g>';
+    });
+  });
+  // midpoint whole-edge move handle: a transparent four-way move icon (moves both endpoints, any direction)
+  EDGES.forEach(ed=>{
+    const e=box[ed];const m={x:(e[0].x+e[1].x)/2,y:(e[0].y+e[1].y)/2};
+    const active=drag&&drag.box===id&&drag.edge===ed&&drag.i==='mid';
+    const isSel=selected&&selected.box===id&&selected.edge===ed&&selected.i==='mid';
+    const op=active?0.4:1, A=8, H=3;   // arm length, arrowhead size
+    if(isSel)s+='<rect x="'+(m.x-12)+'" y="'+(m.y-12)+'" width="24" height="24" rx="6" fill="none" stroke="'+color+'" stroke-width="1" stroke-dasharray="2 3" opacity="0.7"/>';
+    s+='<g opacity="'+op+'">'
+      +'<rect x="'+(m.x-9)+'" y="'+(m.y-9)+'" width="18" height="18" rx="5" fill="'+color+'" fill-opacity="0.10" stroke="'+color+'" stroke-width="1.6"/>'
+      +'<line x1="'+(m.x-A)+'" y1="'+m.y+'" x2="'+(m.x+A)+'" y2="'+m.y+'" stroke="'+color+'" stroke-width="1.6" stroke-linecap="round"/>'
+      +'<line x1="'+m.x+'" y1="'+(m.y-A)+'" x2="'+m.x+'" y2="'+(m.y+A)+'" stroke="'+color+'" stroke-width="1.6" stroke-linecap="round"/>'
+      +'<path d="M'+(m.x-A)+' '+m.y+' l'+H+' -'+H+' M'+(m.x-A)+' '+m.y+' l'+H+' '+H
+        +' M'+(m.x+A)+' '+m.y+' l-'+H+' -'+H+' M'+(m.x+A)+' '+m.y+' l-'+H+' '+H
+        +' M'+m.x+' '+(m.y-A)+' l-'+H+' '+H+' M'+m.x+' '+(m.y-A)+' l'+H+' '+H
+        +' M'+m.x+' '+(m.y+A)+' l-'+H+' -'+H+' M'+m.x+' '+(m.y+A)+' l'+H+' -'+H+'" stroke="'+color+'" stroke-width="1.6" stroke-linecap="round" fill="none"/>'
+      +'</g>';
+  });
+  return s;
+}
+
+function measure(){
+  const s=store[side];if(!s)return;
+  const co=corners(s.outer),ci=corners(s.inner);
+  const distPtLine=(P,A,B)=>{const dx=B.x-A.x,dy=B.y-A.y,L=Math.hypot(dx,dy)||1;return Math.abs((P.x-A.x)*dy-(P.y-A.y)*dx)/L;};
+  const left=distPtLine(mid(ci.TL,ci.BL),co.TL,co.BL);
+  const right=distPtLine(mid(ci.TR,ci.BR),co.TR,co.BR);
+  const top=distPtLine(mid(ci.TL,ci.TR),co.TL,co.TR);
+  const bottom=distPtLine(mid(ci.BL,ci.BR),co.BL,co.BR);
+  const lr=ratio(left,right),tb=ratio(top,bottom);
+  seg('segLR',left,right);seg('segTB',top,bottom);
+  $('mLR').textContent=lr.a+'/'+lr.b;$('mTB').textContent=tb.a+'/'+tb.b;
+  const worst=lr.r>=tb.r?lr:tb;$('mWorst').textContent=worst.a+'/'+worst.b;
+  renderGrades(worst.r);
+}
+function ratio(a,b){a=Math.max(0,a);b=Math.max(0,b);const big=Math.max(a,b),small=Math.min(a,b),t=a+b||1;return{a:Math.round(big/t*100),b:Math.round(small/t*100),r:big/(small||1e-4)};}
+function seg(id,a,b){const t=Math.max(0,a)+Math.max(0,b)||1;$(id+'_a').style.width=(Math.max(0,a)/t*100)+'%';$(id+'_b').style.width=(Math.max(0,b)/t*100)+'%';}
+
+const ORDER=['PSA','BGS','CGC','TAG'];
+const LABEL={PSA:'PSA',BGS:'Beckett (BGS)',CGC:'CGC',TAG:'TAG'};
+function renderGrades(worstRatio){
+  const key=side==='front'?'fw':'bw';
+  const html=ORDER.map(co=>{
+    const rows=GRADES[co];if(!rows)return '';
+    // rows are ordered high->low; pick the highest grade whose allowed worst-ratio >= measured
+    let best=null;
+    for(const r of rows){ if(worstRatio<=r[key]*1.012){best=r;break;} }
+    if(!best){
+      const cls='gcompany miss';
+      return '<div class="'+cls+'"><span class="co">'+LABEL[co]+'</span><div class="gv"><span class="num">&mdash;</span><span class="nm">below scale</span></div></div>';
+    }
+    const std=side==='front'?best.f:best.b;
+    return '<div class="gcompany"><span class="co">'+LABEL[co]+'</span><div class="gv"><span class="num">'+best.n+'</span><span class="nm">'+shortName(best.g)+' &middot; '+std+'</span></div></div>';
+  }).join('');
+  $('grades').innerHTML=html;
+}
+function shortName(g){return g.replace(/\s*\d+(\.\d+)?$/,'').trim();}
+</script>
+</body>
+</html>
