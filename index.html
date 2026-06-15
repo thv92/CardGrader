@@ -22,7 +22,14 @@
   h1{font-size:19px;font-weight:600;letter-spacing:-0.01em}
   .sub{color:var(--ink-mute);font-size:13px;margin-top:4px}
   .layout{display:grid;grid-template-columns:1fr 326px;gap:20px}
+  .leftcol{display:flex;flex-direction:column;gap:12px;min-width:0}
   @media(max-width:840px){.layout{grid-template-columns:1fr}}
+  .loupedock{display:none;position:relative;align-self:center;width:150px;height:150px;border-radius:50%;border:2px solid var(--accent-mute);overflow:hidden;background:#000;flex-shrink:0}
+  .loupedock canvas{display:block}
+  .loupedock .dockcx{position:absolute;background:#ffffff7a;pointer-events:none}
+  .loupedock .dockcx.v{left:50%;top:0;width:1px;height:100%;transform:translateX(-.5px)}
+  .loupedock .dockcx.h{left:0;top:50%;width:100%;height:1px;transform:translateY(-.5px)}
+  .loupedock .dockcap{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:10px;color:var(--ink-mute);padding:0 8px;pointer-events:none}
   .stage{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);position:relative;overflow:hidden;min-height:420px;display:flex;align-items:center;justify-content:center}
   .stage.empty{cursor:pointer}
   .drop{text-align:center;color:var(--ink-faint);padding:40px}
@@ -32,10 +39,10 @@
   .dropbtns{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
   .minibtn{background:var(--panel);border:1px solid var(--line-strong);color:var(--ink-mute);padding:7px 14px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--sans);transition:all .15s}
   .minibtn:hover{background:var(--surface);color:var(--ink);border-color:var(--accent-mute)}
-  #vp{position:relative;width:100%;overflow:hidden;display:none;touch-action:none;background:#141412}
+  #vp{position:relative;width:100%;overflow:hidden;display:none;touch-action:none;background:#141412;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   #vp.on{display:block}
   #pan{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
-  canvas#view{display:block}
+  canvas#view{display:block;pointer-events:none}
   #overlay{position:absolute;left:0;top:0;touch-action:none}
   #loupe{position:absolute;width:124px;height:124px;border-radius:50%;border:2px solid var(--accent);overflow:hidden;pointer-events:none;display:none;z-index:30;box-shadow:0 4px 18px #000a;background:#000}
   #loupe canvas{position:absolute;left:0;top:0}
@@ -104,6 +111,25 @@
   .gcompany .nm{font-size:11px;color:var(--ink-faint)}
   .gcompany.miss .num{color:var(--ink-faint)}
   .hidden{display:none!important}
+  .sheet-handle{display:none}
+  @media(max-width:840px){
+    body{padding:10px 10px 0}
+    .loupedock{display:block}
+    .leftcol{position:sticky;top:8px;z-index:5}
+    /* controls become a bottom sheet */
+    .panel{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);
+      border-top:1px solid var(--line-strong);border-radius:16px 16px 0 0;
+      padding:0 14px 14px;gap:12px;max-height:62vh;overflow-y:auto;
+      box-shadow:0 -8px 28px #0008;transition:transform .25s ease}
+    .panel.collapsed{transform:translateY(calc(100% - 132px))}
+    .sheet-handle{display:flex;flex-direction:column;align-items:center;gap:6px;
+      position:sticky;top:0;background:var(--surface);padding:8px 0 6px;cursor:pointer;z-index:2}
+    .sheet-grip{width:38px;height:4px;border-radius:3px;background:var(--line-strong)}
+    .sheet-label{font-size:11px;color:var(--ink-mute);font-weight:600}
+    /* keep room at bottom of image area so sheet doesn't cover it */
+    .wrap{padding-bottom:140px}
+    .stage{min-height:300px}
+  }
 </style>
 </head>
 <body>
@@ -113,6 +139,12 @@
     <div class="sub">Skew the boxes to match a tilted card &mdash; no separate straighten step needed. The estimated grade updates live from PSA, Beckett, CGC, and TAG centering tables.</div>
   </header>
   <div class="layout">
+    <div class="leftcol">
+    <div class="loupedock" id="loupeDock">
+      <canvas id="dockC" width="150" height="150"></canvas>
+      <div class="dockcx v"></div><div class="dockcx h"></div>
+      <div class="dockcap" id="dockCap">Select or drag a handle to magnify</div>
+    </div>
     <div class="stage empty" id="stage">
       <div class="drop" id="drop">
         <div class="ic">&#9635;</div>
@@ -133,7 +165,9 @@
       <input type="file" id="file" accept="image/*" hidden>
       <input type="file" id="cam" accept="image/*" capture="environment" hidden>
     </div>
+    </div>
     <div class="panel" id="panel">
+      <div class="sheet-handle" id="sheetHandle"><div class="sheet-grip"></div><div class="sheet-label" id="sheetLabel">Controls</div></div>
       <div class="card hidden" id="sideCard">
         <div class="seg-ctl">
           <button id="sideFront" class="on" type="button">Front</button>
@@ -308,22 +342,31 @@ function endPtr(e){ptrs.delete(e.pointerId);if(drag&&drag.id===e.pointerId){if(d
 vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endPtr);
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 
-// Core loupe renderer: takes a canvas-space point and the screen point to anchor the loupe near.
+// Core loupe renderer: takes a canvas-space point and the screen point to anchor the floating loupe near.
 function showLoupeAt(canvasPt, screenX, screenY){
+  drawDock(canvasPt);  // always update the docked strip too
   const r=vp.getBoundingClientRect(),lz=2.8,size=124;
   lctx.clearRect(0,0,size,size);lctx.imageSmoothingEnabled=false;
   const sw=size/lz,sh=size/lz;
   lctx.drawImage(view,canvasPt.x-sw/2,canvasPt.y-sh/2,sw,sh,0,0,size,size);
   let lx=screenX-r.left-size-16,ly=screenY-r.top-size-16;
   if(lx<6)lx=screenX-r.left+16;if(ly<6)ly=screenY-r.top+16;
-  // keep loupe within the viewport bounds
   lx=Math.max(6,Math.min(vp.clientWidth-size-6,lx));
   ly=Math.max(6,Math.min(vp.clientHeight-size-6,ly));
   loupe.style.display='block';loupe.style.left=lx+'px';loupe.style.top=ly+'px';
 }
-// During drag: pointer drives both the magnified center and the loupe anchor.
+// Docked loupe (always-visible strip above the canvas) — never covered by the finger.
+const dockC=$('dockC'),dctx=dockC.getContext('2d');
+function drawDock(canvasPt){
+  if(!canvasPt){$('dockCap').style.display='';return;}
+  const lz=3.2,size=150;
+  dctx.clearRect(0,0,size,size);dctx.imageSmoothingEnabled=false;
+  const sw=size/lz,sh=size/lz;
+  dctx.drawImage(view,canvasPt.x-sw/2,canvasPt.y-sh/2,sw,sh,0,0,size,size);
+  $('dockCap').style.display='none';
+}
+function clearDock(){dctx.clearRect(0,0,150,150);$('dockCap').style.display='';}
 function showLoupe(cx,cy){showLoupeAt(toCanvas(cx,cy),cx,cy);}
-// During D-pad/keyboard nudge: center on the selected handle, anchored at its on-screen position.
 function selectedHandlePoint(){
   if(!selected)return null;
   const s=store[side];if(!s)return null;
@@ -332,6 +375,7 @@ function selectedHandlePoint(){
 }
 function showLoupeForSelected(){
   const p=selectedHandlePoint();if(!p)return;
+  drawDock(p);  // dock follows the selected handle
   const r=vp.getBoundingClientRect();
   const sx=r.left+panX+p.x*zoom, sy=r.top+panY+p.y*zoom;
   showLoupeAt(p,sx,sy);
@@ -340,7 +384,7 @@ let loupeHideTimer=null;
 function flashLoupeForSelected(){
   showLoupeForSelected();
   if(loupeHideTimer)clearTimeout(loupeHideTimer);
-  loupeHideTimer=setTimeout(hideLoupe,700);  // lingers after the last nudge, then fades
+  loupeHideTimer=setTimeout(()=>{loupe.style.display='none';},700);  // float fades; dock stays
 }
 function hideLoupe(){loupe.style.display='none';if(loupeHideTimer){clearTimeout(loupeHideTimer);loupeHideTimer=null;}}
 
@@ -357,16 +401,21 @@ function openSide(){
   }else{
     $('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');
     stage.classList.add('empty');drop.style.display='';vp.classList.remove('on');
-    ov.innerHTML='';
+    ov.innerHTML='';clearDock();
     $('dropTitle').textContent=side==='back'?'Upload the back of the card':'Tap to upload, drop, or paste a card image';
     $('sideHint').textContent=side==='back'?'No back photo yet \u2014 upload one to grade the back. Front is saved.':'Front side.';
   }
 }
-$('reset').addEventListener('click',()=>{images={front:null,back:null};store={front:null,back:null};selected=null;clearHistory();updateFT();side='front';setSideButtons();stage.classList.add('empty');drop.style.display='';vp.classList.remove('on');$('sideCard').classList.add('hidden');$('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');file.value='';cam.value='';ov.innerHTML='';$('dropTitle').textContent='Tap to upload, drop, or paste a card image';});
+$('reset').addEventListener('click',()=>{images={front:null,back:null};store={front:null,back:null};selected=null;clearHistory();updateFT();side='front';setSideButtons();stage.classList.add('empty');drop.style.display='';vp.classList.remove('on');$('sideCard').classList.add('hidden');$('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');file.value='';cam.value='';ov.innerHTML='';clearDock();$('dropTitle').textContent='Tap to upload, drop, or paste a card image';});
 $('tInner').addEventListener('change',render);
 $('tGuides').addEventListener('change',render);
 $('sideFront').addEventListener('click',()=>{side='front';openSide();});
 $('sideBack').addEventListener('click',()=>{side='back';openSide();});
+// Mobile bottom-sheet expand/collapse
+$('sheetHandle').addEventListener('click',()=>{
+  const p=$('panel'),collapsed=p.classList.toggle('collapsed');
+  $('sheetLabel').textContent=collapsed?'Controls \u2014 tap to open':'Controls';
+});
 function setSideButtons(){$('sideFront').classList.toggle('on',side==='front');$('sideBack').classList.toggle('on',side==='back');$('sideLabel').textContent=side;}
 
 function ensureQuads(redo){
