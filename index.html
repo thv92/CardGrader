@@ -221,6 +221,7 @@
         <div class="btnrow"><button class="btn" id="autoDetect" type="button">&#10003; Auto-detect card edges</button></div>
         <div class="autostat" id="autoStat"></div>
         <div class="btnrow"><button class="btn ghost" id="cropDetect" type="button">Detect in a region&hellip;</button></div>
+        <div class="btnrow hidden" id="cropBar"><button class="btn ghost" id="cropCancel" type="button">Cancel</button><button class="btn" id="cropConfirm" type="button">Detect</button></div>
         <div class="btnrow"><button class="btn ghost" id="reset">New image</button></div>
       </div>
       <div class="card hidden" id="meas">
@@ -360,32 +361,78 @@ function hitTest(cx,cy){
   candidates.sort((a,b)=>a.d-b.d);
   return candidates[0];
 }
-let cropMode=false, cropStart=null, cropRect=null;
+let cropMode=false, cropPhase=null, cropRect=null, cropDrag=null;
+// cropRect stored as {x,y,w,h} in image (base) coords once it exists
 function enterCropMode(){
   if(!srcImg()){return;}
-  cropMode=true;cropStart=null;cropRect=null;
-  setAutoStat('Crop mode: drag a box around just the card, then release to detect. Tap elsewhere to cancel.','work');
+  cropMode=true;cropPhase='draw';cropRect=null;cropDrag=null;
+  setAutoStat('Draw a box around just the card.','work');
   vp.style.cursor='crosshair';
+  $('cropBar').classList.remove('hidden');
+  render();
 }
-function exitCropMode(){cropMode=false;cropStart=null;cropRect=null;vp.style.cursor='';render();}
-function cropRectToBase(){
+function exitCropMode(){cropMode=false;cropPhase=null;cropRect=null;cropDrag=null;vp.style.cursor='';$('cropBar').classList.add('hidden');render();}
+function normRect(r){return {x:Math.min(r.x0,r.x1),y:Math.min(r.y0,r.y1),w:Math.abs(r.x1-r.x0),h:Math.abs(r.y1-r.y0)};}
+// hit-test crop handles (corners c0..3 = TL,TR,BR,BL; edges e0..3 = T,R,B,L; body)
+function cropHit(cx,cy){
   if(!cropRect)return null;
-  return {x:Math.min(cropRect.x0,cropRect.x1),y:Math.min(cropRect.y0,cropRect.y1),
-          w:Math.abs(cropRect.x1-cropRect.x0),h:Math.abs(cropRect.y1-cropRect.y0)};
+  const p=toCanvas(cx,cy),H=14/zoom;
+  const {x,y,w,h}=cropRect;
+  const pts={c0:[x,y],c1:[x+w,y],c2:[x+w,y+h],c3:[x,y+h],
+             e0:[x+w/2,y],e1:[x+w,y+h/2],e2:[x+w/2,y+h],e3:[x,y+h/2]};
+  for(const k in pts){if(Math.hypot(p.x-pts[k][0],p.y-pts[k][1])<=H)return k;}
+  if(p.x>=x&&p.x<=x+w&&p.y>=y&&p.y<=y+h)return 'body';
+  return null;
+}
+function cropResize(k,p){
+  let {x,y,w,h}=cropRect;const r={x0:x,y0:y,x1:x+w,y1:y+h};
+  if(k==='c0'){r.x0=p.x;r.y0=p.y;} if(k==='c1'){r.x1=p.x;r.y0=p.y;}
+  if(k==='c2'){r.x1=p.x;r.y1=p.y;} if(k==='c3'){r.x0=p.x;r.y1=p.y;}
+  if(k==='e0'){r.y0=p.y;} if(k==='e1'){r.x1=p.x;} if(k==='e2'){r.y1=p.y;} if(k==='e3'){r.x0=p.x;}
+  cropRect=normRect(r);
 }
 vp.addEventListener('pointerdown',e=>{
-  if(cropMode){const p=toCanvas(e.clientX,e.clientY);cropStart={x:p.x,y:p.y};cropRect={x0:p.x,y0:p.y,x1:p.x,y1:p.y};vp.setPointerCapture(e.pointerId);render();return;}
+  if(cropMode){
+    const p=toCanvas(e.clientX,e.clientY);
+    if(cropPhase==='draw'){cropRect={x:p.x,y:p.y,w:0,h:0};cropDrag={k:'c2',ox:0,oy:0};vp.setPointerCapture(e.pointerId);return;}
+    // adjust phase
+    const k=cropHit(e.clientX,e.clientY);
+    if(k==='body'){cropDrag={k:'body',ox:p.x-cropRect.x,oy:p.y-cropRect.y};}
+    else if(k){cropDrag={k};}
+    else {cropDrag=null;}
+    if(cropDrag)vp.setPointerCapture(e.pointerId);
+    return;
+  }
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   const hit=hitTest(e.clientX,e.clientY);
   if(hit){pendingSnap=snapshot();dragMoved=false;selected={box:hit.box,edge:hit.edge,i:hit.i};mapBox=hit.box;drag={box:hit.box,edge:hit.edge,i:hit.i,id:e.pointerId};vp.setPointerCapture(e.pointerId);updateFT();renderMap();render();showLoupe(e.clientX,e.clientY);return;}
   if(ptrs.size===1)panStart={x:e.clientX,y:e.clientY,px:panX,py:panY};
   if(ptrs.size===2){const a=[...ptrs.values()];pinchStart={d:dist(a[0],a[1]),z:zoom,mx:(a[0].x+a[1].x)/2,my:(a[0].y+a[1].y)/2};panStart=null;}
 });
-vp.addEventListener('pointermove',e=>{if(cropMode){if(cropStart){const p=toCanvas(e.clientX,e.clientY);cropRect.x1=p.x;cropRect.y1=p.y;render();}return;}if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(drag&&drag.id===e.pointerId){dragMoved=true;moveHandle(e.clientX,e.clientY);showLoupe(e.clientX,e.clientY);return;}if(pinchStart&&ptrs.size>=2){const a=[...ptrs.values()];const d=dist(a[0],a[1]);const r=vp.getBoundingClientRect();setZoom(pinchStart.z*(d/pinchStart.d),pinchStart.mx-r.left,pinchStart.my-r.top);return;}if(panStart&&!drag&&ptrs.size===1&&zoom>1){panX=panStart.px+(e.clientX-panStart.x);panY=panStart.py+(e.clientY-panStart.y);clampPan();applyTransform();}});
+vp.addEventListener('pointermove',e=>{
+  if(cropMode){
+    if(cropDrag){const p=toCanvas(e.clientX,e.clientY);
+      if(cropPhase==='draw'){cropRect=normRect({x0:cropRect.x,y0:cropRect.y,x1:p.x,y1:p.y});}
+      else if(cropDrag.k==='body'){cropRect.x=p.x-cropDrag.ox;cropRect.y=p.y-cropDrag.oy;}
+      else{cropResize(cropDrag.k,p);}
+      render();}
+    return;
+  }
+  if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(drag&&drag.id===e.pointerId){dragMoved=true;moveHandle(e.clientX,e.clientY);showLoupe(e.clientX,e.clientY);return;}
+  if(pinchStart&&ptrs.size>=2){const a=[...ptrs.values()];const d=dist(a[0],a[1]);const r=vp.getBoundingClientRect();setZoom(pinchStart.z*(d/pinchStart.d),pinchStart.mx-r.left,pinchStart.my-r.top);return;}
+  if(panStart&&!drag&&ptrs.size===1&&zoom>1){panX=panStart.px+(e.clientX-panStart.x);panY=panStart.py+(e.clientY-panStart.y);clampPan();applyTransform();}
+});
 function endPtr(e){
   if(cropMode){
-    if(cropStart){const rb=cropRectToBase();const big=rb&&rb.w>15&&rb.h>15;cropMode=false;cropStart=null;vp.style.cursor='';
-      if(big){const r=rb;cropRect=null;render();runDetect(r);}else{cropRect=null;setAutoStat('Crop canceled.','');render();}}
+    if(cropDrag){
+      if(cropPhase==='draw'){
+        const big=cropRect&&cropRect.w>15&&cropRect.h>15;
+        if(big){cropPhase='adjust';setAutoStat('Adjust the box, then tap Detect.','work');}
+        else{cropRect=null;}  // too small, let them try again (stay in draw)
+      }
+      cropDrag=null;render();
+    }
     return;
   }
   ptrs.delete(e.pointerId);if(drag&&drag.id===e.pointerId){if(dragMoved&&pendingSnap){commitSnap(pendingSnap);}pendingSnap=null;dragMoved=false;drag=null;hideLoupe();render();}if(ptrs.size<2)pinchStart=null;if(ptrs.size===0)panStart=null;
@@ -574,6 +621,13 @@ async function runDetect(cropBase){
 }
 $('autoDetect').addEventListener('click',()=>runDetect(null));
 $('cropDetect').addEventListener('click',()=>enterCropMode());
+$('cropCancel').addEventListener('click',()=>{exitCropMode();setAutoStat('');});
+$('cropConfirm').addEventListener('click',()=>{
+  if(!cropRect||cropRect.w<15||cropRect.h<15){setAutoStat('Draw a box around the card first.','warn');return;}
+  const r={x:cropRect.x,y:cropRect.y,w:cropRect.w,h:cropRect.h};
+  exitCropMode();
+  runDetect(r);
+});
 
 // Core detection: returns {corners:[TL,TR,BR,BL] in fullRes px, confidence:0..1} or null
 function detectCard(cropFR){
@@ -818,8 +872,21 @@ function corners(box){
 
 function render(){
   const s=store[side];if(!s)return;
-  const showInner=$('tInner').checked,showGuides=$('tGuides').checked;
   let parts=[];
+  if(cropMode){
+    // only the crop rectangle shows — inner/outer boxes are hidden to avoid confusion
+    if(cropRect&&cropRect.w>0&&cropRect.h>0){
+      const {x,y,w,h}=cropRect;
+      parts.push('<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="#ffffff14" stroke="#e8e6df" stroke-width="2" stroke-dasharray="6 4"/>');
+      if(cropPhase==='adjust'){
+        const hs=[[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x+w/2,y],[x+w,y+h/2],[x+w/2,y+h],[x,y+h/2]];
+        hs.forEach(c=>{parts.push('<rect x="'+(c[0]-6)+'" y="'+(c[1]-6)+'" width="12" height="12" rx="2" fill="#1c1c1a" stroke="#e8e6df" stroke-width="2"/>');});
+      }
+    }
+    ov.innerHTML='<g transform="translate('+MARGIN+','+MARGIN+')">'+parts.join('')+'</g>';
+    return;  // skip measure() — boxes aren't shown
+  }
+  const showInner=$('tInner').checked,showGuides=$('tGuides').checked;
   const selBox=selected?selected.box:null;
   if(selBox!=='outer')parts.push(boxSVG(s.outer,COL_OUTER,'outer'));
   if(showInner&&selBox!=='inner')parts.push(boxSVG(s.inner,COL_INNER,'inner'));
@@ -834,8 +901,6 @@ function render(){
   }
   if(selBox==='outer')parts.push(boxSVG(s.outer,COL_OUTER,'outer'));
   if(showInner&&selBox==='inner')parts.push(boxSVG(s.inner,COL_INNER,'inner'));
-  if(cropMode&&cropRect){const rb=cropRectToBase();
-    parts.push('<rect x="'+rb.x+'" y="'+rb.y+'" width="'+rb.w+'" height="'+rb.h+'" fill="#ffffff14" stroke="#e8e6df" stroke-width="2" stroke-dasharray="6 4"/>');}
   ov.innerHTML='<g transform="translate('+MARGIN+','+MARGIN+')">'+parts.join('')+'</g>';
   measure();
 }
