@@ -299,12 +299,27 @@ $('bPaste').addEventListener('click',async e=>{e.stopPropagation();try{if(!navig
 window.addEventListener('paste',e=>{const items=e.clipboardData&&e.clipboardData.items;if(!items)return;for(const it of items){if(it.type.startsWith('image/')){const f=it.getAsFile();if(f){loadFile(f);e.preventDefault();return;}}}});
 function loadFile(f){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{images[side]=i;openSide();};i.src=r.result;};r.readAsDataURL(f);}
 
+let fullRes=null;  // offscreen full-resolution copy of the current image (for crisp loupe)
 function fitImage(){
   const im=srcImg();
   const avail=Math.max(280,stage.clientWidth-2),maxW=Math.min(760,avail),maxH=560;
   const s=Math.min(maxW/im.width,maxH/im.height,1);
-  baseW=Math.round(im.width*s);baseH=Math.round(im.height*s);
-  view.width=baseW;view.height=baseH;ctx.drawImage(im,0,0,baseW,baseH);
+  baseW=Math.round(im.width*s);baseH=Math.round(im.height*s);   // logical (CSS) coordinate space
+  const dpr=Math.min(window.devicePixelRatio||1,3);             // cap at 3x to bound memory
+  // backing store is denser than CSS size so high-DPI screens render crisp
+  view.width=Math.round(baseW*dpr);view.height=Math.round(baseH*dpr);
+  view.style.width=baseW+'px';view.style.height=baseH+'px';
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  ctx.clearRect(0,0,baseW,baseH);
+  ctx.drawImage(im,0,0,baseW,baseH);
+  // keep an offscreen copy at (capped) native resolution for the magnifier to sample
+  const cap=2400, fr=Math.min(1,cap/Math.max(im.width,im.height));
+  fullRes=document.createElement('canvas');
+  fullRes.width=Math.round(im.width*fr);fullRes.height=Math.round(im.height*fr);
+  const fctx=fullRes.getContext('2d');fctx.imageSmoothingEnabled=true;fctx.imageSmoothingQuality='high';
+  fctx.drawImage(im,0,0,fullRes.width,fullRes.height);
+  fullRes._scale=fr/s;  // multiply a logical(base) coord by this to reach fullRes pixels
   pan.style.width=baseW+'px';pan.style.height=baseH+'px';
   ov.setAttribute('viewBox','0 0 '+baseW+' '+baseH);ov.style.width=baseW+'px';ov.style.height=baseH+'px';
   vp.style.height=baseH+'px';zoom=1;panX=0;panY=0;applyTransform();
@@ -351,13 +366,19 @@ function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 
 // Core loupe renderer: takes a canvas-space point and the screen point to anchor the floating loupe near.
 const isMobile=()=>window.matchMedia('(max-width:840px)').matches;
+// magnify from the full-res offscreen copy: convert a logical(base) point to fullRes pixels
+function loupeSrcRect(canvasPt,spanLogical){
+  const sc=fullRes?fullRes._scale:1;
+  const cx=canvasPt.x*sc, cy=canvasPt.y*sc, span=spanLogical*sc;
+  return {cx,cy,span};
+}
 function showLoupeAt(canvasPt, screenX, screenY){
   drawDock(canvasPt);  // the docked strip is the primary magnifier
   if(isMobile()){loupe.style.display='none';return;}  // no floating loupe on mobile — finger blocks it
   const r=vp.getBoundingClientRect(),lz=2.8,size=124;
-  lctx.clearRect(0,0,size,size);lctx.imageSmoothingEnabled=false;
-  const sw=size/lz,sh=size/lz;
-  lctx.drawImage(view,canvasPt.x-sw/2,canvasPt.y-sh/2,sw,sh,0,0,size,size);
+  lctx.clearRect(0,0,size,size);lctx.imageSmoothingEnabled=true;lctx.imageSmoothingQuality='high';
+  const spanLogical=size/lz;const q=loupeSrcRect(canvasPt,spanLogical);
+  if(fullRes)lctx.drawImage(fullRes,q.cx-q.span/2,q.cy-q.span/2,q.span,q.span,0,0,size,size);
   let lx=screenX-r.left-size-16,ly=screenY-r.top-size-16;
   if(lx<6)lx=screenX-r.left+16;if(ly<6)ly=screenY-r.top+16;
   lx=Math.max(6,Math.min(vp.clientWidth-size-6,lx));
@@ -366,12 +387,17 @@ function showLoupeAt(canvasPt, screenX, screenY){
 }
 // Docked loupe (always-visible strip above the canvas) — never covered by the finger.
 const dockC=$('dockC'),dctx=dockC.getContext('2d');
+(function initLoupeDPR(){
+  const dpr=Math.min(window.devicePixelRatio||1,3);
+  dockC.width=150*dpr;dockC.height=150*dpr;dockC.style.width='150px';dockC.style.height='150px';dctx.scale(dpr,dpr);
+  loupeC.width=124*dpr;loupeC.height=124*dpr;loupeC.style.width='124px';loupeC.style.height='124px';lctx.scale(dpr,dpr);
+})();
 function drawDock(canvasPt){
   if(!canvasPt){$('dockCap').style.display='';return;}
   const lz=3.2,size=150;
-  dctx.clearRect(0,0,size,size);dctx.imageSmoothingEnabled=false;
-  const sw=size/lz,sh=size/lz;
-  dctx.drawImage(view,canvasPt.x-sw/2,canvasPt.y-sh/2,sw,sh,0,0,size,size);
+  dctx.clearRect(0,0,size,size);dctx.imageSmoothingEnabled=true;dctx.imageSmoothingQuality='high';
+  const spanLogical=size/lz;const q=loupeSrcRect(canvasPt,spanLogical);
+  if(fullRes)dctx.drawImage(fullRes,q.cx-q.span/2,q.cy-q.span/2,q.span,q.span,0,0,size,size);
   $('dockCap').style.display='none';
 }
 function clearDock(){dctx.clearRect(0,0,150,150);$('dockCap').style.display='';}
