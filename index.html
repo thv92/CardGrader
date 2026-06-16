@@ -32,6 +32,7 @@
   .loupedock .dockcx.h{left:0;top:50%;width:100%;height:1px;transform:translateY(-.5px)}
   .loupedock .dockcap{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:10px;color:var(--ink-mute);padding:0 8px;pointer-events:none}
   .stage{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);position:relative;overflow:hidden;min-height:420px;display:flex;align-items:center;justify-content:center}
+  .stage.loaded{display:block;overflow:visible;min-height:0;background:transparent;border:none}
   .stage.empty{cursor:pointer}
   .drop{text-align:center;color:var(--ink-faint);padding:40px}
   .stage.empty:hover .drop{color:var(--ink-mute)}
@@ -40,7 +41,7 @@
   .dropbtns{display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap}
   .minibtn{background:var(--panel);border:1px solid var(--line-strong);color:var(--ink-mute);padding:7px 14px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--sans);transition:all .15s}
   .minibtn:hover{background:var(--surface);color:var(--ink);border-color:var(--accent-mute)}
-  #vp{position:relative;width:100%;overflow:hidden;display:none;touch-action:none;background:#141412;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #vp{position:relative;width:100%;overflow:hidden;display:none;touch-action:none;background:#141412;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:8px}
   #vp.on{display:block}
   #pan{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
   canvas#view{display:block;pointer-events:none}
@@ -305,10 +306,29 @@ $('bUpload').addEventListener('click',e=>{e.stopPropagation();file.click();});
 $('bCamera').addEventListener('click',e=>{e.stopPropagation();cam.click();});
 $('bPaste').addEventListener('click',async e=>{e.stopPropagation();try{if(!navigator.clipboard||!navigator.clipboard.read){alert('This browser blocks clipboard reads here. Use Upload, or Ctrl/Cmd+V.');return;}const items=await navigator.clipboard.read();for(const it of items){const t=it.types.find(x=>x.startsWith('image/'));if(t){loadFile(await it.getType(t));return;}}alert('No image on the clipboard.');}catch(err){alert('Could not read the clipboard. Use Upload, or Ctrl/Cmd+V.');}});
 window.addEventListener('paste',e=>{const items=e.clipboardData&&e.clipboardData.items;if(!items)return;for(const it of items){if(it.type.startsWith('image/')){const f=it.getAsFile();if(f){loadFile(f);e.preventDefault();return;}}}});
-function loadFile(f){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{images[side]=i;openSide();};i.src=r.result;};r.readAsDataURL(f);}
+function loadFile(f){
+  const r=new FileReader();
+  r.onload=()=>{const i=new Image();i.onload=()=>{padImage(i,padded=>{images[side]=padded;openSide();});};i.src=r.result;};
+  r.readAsDataURL(f);
+}
+// Bake an empty border around the photo so card edges at the photo boundary have reachable
+// space around them. The padded image becomes "the image" — every coordinate stays in one system.
+function padImage(img,done){
+  const pad=Math.round(Math.min(img.width,img.height)*0.08);  // border = 8% of smaller side
+  const c=document.createElement('canvas');
+  c.width=img.width+pad*2; c.height=img.height+pad*2;
+  const cx=c.getContext('2d');
+  cx.fillStyle='#141412';                 // matches viewport background = looks like letterbox
+  cx.fillRect(0,0,c.width,c.height);
+  cx.drawImage(img,pad,pad);
+  const out=new Image();
+  out._pad=pad; out._innerW=img.width; out._innerH=img.height;  // for auto-detect to skip the border
+  out.onload=()=>done(out);
+  out.src=c.toDataURL();
+}
 
 let fullRes=null;  // offscreen full-resolution copy of the current image (for crisp loupe)
-const MARGIN=44;  // logical px of empty space around the image so edge handles are reachable
+const MARGIN=0;  // image-space margin disabled; edge reach handled via viewport padding + pan
 function fitImage(){
   const im=srcImg();
   const avail=Math.max(280,stage.clientWidth-2),maxW=Math.min(760,avail),maxH=560;
@@ -419,7 +439,7 @@ vp.addEventListener('pointermove',e=>{
     return;
   }
   if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(drag&&drag.id===e.pointerId){dragMoved=true;moveHandle(e.clientX,e.clientY);showLoupe(e.clientX,e.clientY);return;}
+  if(drag&&drag.id===e.pointerId){dragMoved=true;moveHandle(e.clientX,e.clientY);showLoupeForDrag(e.clientX,e.clientY);return;}
   if(pinchStart&&ptrs.size>=2){const a=[...ptrs.values()];const d=dist(a[0],a[1]);const r=vp.getBoundingClientRect();setZoom(pinchStart.z*(d/pinchStart.d),pinchStart.mx-r.left,pinchStart.my-r.top);return;}
   if(panStart&&!drag&&ptrs.size===1&&zoom>1){panX=panStart.px+(e.clientX-panStart.x);panY=panStart.py+(e.clientY-panStart.y);clampPan();applyTransform();}
 });
@@ -478,6 +498,15 @@ function drawDock(canvasPt){
 }
 function clearDock(){dctx.clearRect(0,0,150,150);$('dockCap').style.display='';}
 function showLoupe(cx,cy){showLoupeAt(toCanvas(cx,cy),cx,cy);}
+// During a drag: magnify the ACTUAL placed handle point (clamped to image), not the raw finger,
+// so when the finger pushes past the card edge the loupe stays centered on the real handle.
+function showLoupeForDrag(clientX,clientY){
+  if(!drag){showLoupe(clientX,clientY);return;}
+  const s=store[side];let p;
+  if(drag.i==='mid'){const e=s[drag.box][drag.edge];p={x:(e[0].x+e[1].x)/2,y:(e[0].y+e[1].y)/2};}
+  else p=s[drag.box][drag.edge][drag.i];
+  showLoupeAt(p,clientX,clientY);  // sample at handle p; anchor floating loupe near finger
+}
 function selectedHandlePoint(){
   if(!selected)return null;
   const s=store[side];if(!s)return null;
@@ -486,9 +515,10 @@ function selectedHandlePoint(){
 }
 function showLoupeForSelected(){
   const p=selectedHandlePoint();if(!p)return;
-  drawDock(p);  // dock follows the selected handle
+  drawDock(p);  // dock follows the selected handle (image-space point, sampled correctly)
   const r=vp.getBoundingClientRect();
-  const sx=r.left+panX+p.x*zoom, sy=r.top+panY+p.y*zoom;
+  // handle renders at canvas pixel (p+MARGIN) then pan/zoom; include MARGIN so the floating loupe anchors correctly
+  const sx=r.left+panX+(p.x+MARGIN)*zoom, sy=r.top+panY+(p.y+MARGIN)*zoom;
   showLoupeAt(p,sx,sy);
 }
 let loupeHideTimer=null;
@@ -506,18 +536,18 @@ function openSide(){
   setSideButtons();
   if(srcImg()){
     $('ctl').classList.remove('hidden');$('meas').classList.remove('hidden');$('gcard').classList.remove('hidden');
-    stage.classList.remove('empty');drop.style.display='none';vp.classList.add('on');
+    stage.classList.remove('empty');stage.classList.add('loaded');drop.style.display='none';vp.classList.add('on');
     fitImage();ensureQuads(false);updateFT();updateHistButtons();renderMap();render();
     $('sideHint').textContent=side==='front'?'Front photo \u2014 graded against front centering tolerances.':'Back photo \u2014 graded against back centering tolerances.';
   }else{
     $('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');
-    stage.classList.add('empty');drop.style.display='';vp.classList.remove('on');
+    stage.classList.add('empty');stage.classList.remove('loaded');drop.style.display='';vp.classList.remove('on');
     ov.innerHTML='';clearDock();
     $('dropTitle').textContent=side==='back'?'Upload the back of the card':'Tap to upload, drop, or paste a card image';
     $('sideHint').textContent=side==='back'?'No back photo yet \u2014 upload one to grade the back. Front is saved.':'Front side.';
   }
 }
-$('reset').addEventListener('click',()=>{images={front:null,back:null};store={front:null,back:null};selected=null;clearHistory();updateFT();side='front';setSideButtons();stage.classList.add('empty');drop.style.display='';vp.classList.remove('on');$('sideCard').classList.add('hidden');$('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');file.value='';cam.value='';ov.innerHTML='';clearDock();$('dropTitle').textContent='Tap to upload, drop, or paste a card image';});
+$('reset').addEventListener('click',()=>{images={front:null,back:null};store={front:null,back:null};selected=null;clearHistory();updateFT();side='front';setSideButtons();stage.classList.add('empty');stage.classList.remove('loaded');drop.style.display='';vp.classList.remove('on');$('sideCard').classList.add('hidden');$('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');file.value='';cam.value='';ov.innerHTML='';clearDock();$('dropTitle').textContent='Tap to upload, drop, or paste a card image';});
 $('tInner').addEventListener('change',render);
 $('tGuides').addEventListener('change',render);
 $('sideFront').addEventListener('click',()=>{side='front';openSide();});
