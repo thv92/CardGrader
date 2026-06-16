@@ -307,38 +307,39 @@ window.addEventListener('paste',e=>{const items=e.clipboardData&&e.clipboardData
 function loadFile(f){const r=new FileReader();r.onload=()=>{const i=new Image();i.onload=()=>{images[side]=i;openSide();};i.src=r.result;};r.readAsDataURL(f);}
 
 let fullRes=null;  // offscreen full-resolution copy of the current image (for crisp loupe)
+const MARGIN=44;  // logical px of empty space around the image so edge handles are reachable
 function fitImage(){
   const im=srcImg();
   const avail=Math.max(280,stage.clientWidth-2),maxW=Math.min(760,avail),maxH=560;
   const s=Math.min(maxW/im.width,maxH/im.height,1);
-  baseW=Math.round(im.width*s);baseH=Math.round(im.height*s);   // logical (CSS) coordinate space
-  const dpr=Math.min(window.devicePixelRatio||1,3);             // cap at 3x to bound memory
-  // backing store is denser than CSS size so high-DPI screens render crisp
-  view.width=Math.round(baseW*dpr);view.height=Math.round(baseH*dpr);
-  view.style.width=baseW+'px';view.style.height=baseH+'px';
+  baseW=Math.round(im.width*s);baseH=Math.round(im.height*s);   // logical image space
+  const cw=baseW+2*MARGIN, ch=baseH+2*MARGIN;                   // padded canvas size
+  const dpr=Math.min(window.devicePixelRatio||1,3);
+  view.width=Math.round(cw*dpr);view.height=Math.round(ch*dpr);
+  view.style.width=cw+'px';view.style.height=ch+'px';
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-  ctx.clearRect(0,0,baseW,baseH);
-  ctx.drawImage(im,0,0,baseW,baseH);
-  // keep an offscreen copy at (capped) native resolution for the magnifier to sample
+  ctx.clearRect(0,0,cw,ch);
+  ctx.drawImage(im,MARGIN,MARGIN,baseW,baseH);                  // image inset by MARGIN
   const cap=2400, fr=Math.min(1,cap/Math.max(im.width,im.height));
   fullRes=document.createElement('canvas');
   fullRes.width=Math.round(im.width*fr);fullRes.height=Math.round(im.height*fr);
   const fctx=fullRes.getContext('2d');fctx.imageSmoothingEnabled=true;fctx.imageSmoothingQuality='high';
   fctx.drawImage(im,0,0,fullRes.width,fullRes.height);
-  fullRes._scale=fr/s;  // multiply a logical(base) coord by this to reach fullRes pixels
-  pan.style.width=baseW+'px';pan.style.height=baseH+'px';
-  ov.setAttribute('viewBox','0 0 '+baseW+' '+baseH);ov.style.width=baseW+'px';ov.style.height=baseH+'px';
-  vp.style.height=baseH+'px';zoom=1;panX=0;panY=0;applyTransform();
+  fullRes._scale=fr/s;
+  pan.style.width=cw+'px';pan.style.height=ch+'px';
+  ov.setAttribute('viewBox','0 0 '+cw+' '+ch);ov.style.width=cw+'px';ov.style.height=ch+'px';
+  vp.style.height=ch+'px';zoom=1;panX=0;panY=0;applyTransform();
 }
 function applyTransform(){pan.style.transform='translate('+panX+'px,'+panY+'px) scale('+zoom+')';$('zlabel').textContent=Math.round(zoom*100)+'%';}
-function clampPan(){const vw=vp.clientWidth,vh=vp.clientHeight,cw=baseW*zoom,ch=baseH*zoom;if(cw<=vw)panX=(vw-cw)/2;else panX=Math.min(0,Math.max(vw-cw,panX));if(ch<=vh)panY=(vh-ch)/2;else panY=Math.min(0,Math.max(vh-ch,panY));}
+function clampPan(){const vw=vp.clientWidth,vh=vp.clientHeight,cw=(baseW+2*MARGIN)*zoom,ch=(baseH+2*MARGIN)*zoom;if(cw<=vw)panX=(vw-cw)/2;else panX=Math.min(0,Math.max(vw-cw,panX));if(ch<=vh)panY=(vh-ch)/2;else panY=Math.min(0,Math.max(vh-ch,panY));}
 function setZoom(z,cx,cy){const vw=vp.clientWidth,vh=vp.clientHeight;cx=cx==null?vw/2:cx;cy=cy==null?vh/2:cy;const ix=(cx-panX)/zoom,iy=(cy-panY)/zoom;zoom=Math.min(8,Math.max(1,z));panX=cx-ix*zoom;panY=cy-iy*zoom;clampPan();applyTransform();}
 $('zin').addEventListener('click',()=>setZoom(zoom*1.4));
 $('zout').addEventListener('click',()=>setZoom(zoom/1.4));
 $('zfit').addEventListener('click',()=>setZoom(1));
 vp.addEventListener('wheel',e=>{e.preventDefault();const r=vp.getBoundingClientRect();setZoom(zoom*(e.deltaY<0?1.15:.87),e.clientX-r.left,e.clientY-r.top);},{passive:false});
-function toCanvas(cx,cy){const r=vp.getBoundingClientRect();return{x:(cx-r.left-panX)/zoom,y:(cy-r.top-panY)/zoom};}
+// pointer -> image space: subtract pan, zoom, and the MARGIN inset
+function toCanvas(cx,cy){const r=vp.getBoundingClientRect();return{x:(cx-r.left-panX)/zoom-MARGIN,y:(cy-r.top-panY)/zoom-MARGIN};}
 
 let ptrs=new Map(),pinchStart=null,panStart=null,drag=null;
 const HIT=12; // hit radius in canvas px
@@ -675,7 +676,7 @@ function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 
 function moveHandle(cx,cy){
   const p=toCanvas(cx,cy);
-  const px=Math.max(0,Math.min(baseW,p.x)),py=Math.max(0,Math.min(baseH,p.y));
+  const px=Math.max(-MARGIN,Math.min(baseW+MARGIN,p.x)),py=Math.max(-MARGIN,Math.min(baseH+MARGIN,p.y));
   if(drag.i==='mid'){ slideEdge(drag.box,drag.edge,px,py); }
   else { store[side][drag.box][drag.edge][drag.i]={x:px,y:py}; }
   render();
@@ -688,7 +689,7 @@ function slideEdge(box,edge,px,py){
   e[0].x+=tx; e[0].y+=ty; e[1].x+=tx; e[1].y+=ty;
   clampPt(e[0]); clampPt(e[1]);
 }
-function clampPt(p){p.x=Math.max(0,Math.min(baseW,p.x));p.y=Math.max(0,Math.min(baseH,p.y));}
+function clampPt(p){p.x=Math.max(-MARGIN,Math.min(baseW+MARGIN,p.x));p.y=Math.max(-MARGIN,Math.min(baseH+MARGIN,p.y));}
 
 let ftStep=1;
 const EDGE_NAMES={T:'top',R:'right',B:'bottom',L:'left'};
@@ -835,7 +836,7 @@ function render(){
   if(showInner&&selBox==='inner')parts.push(boxSVG(s.inner,COL_INNER,'inner'));
   if(cropMode&&cropRect){const rb=cropRectToBase();
     parts.push('<rect x="'+rb.x+'" y="'+rb.y+'" width="'+rb.w+'" height="'+rb.h+'" fill="#ffffff14" stroke="#e8e6df" stroke-width="2" stroke-dasharray="6 4"/>');}
-  ov.innerHTML=parts.join('');
+  ov.innerHTML='<g transform="translate('+MARGIN+','+MARGIN+')">'+parts.join('')+'</g>';
   measure();
 }
 function mid(a,b){return{x:(a.x+b.x)/2,y:(a.y+b.y)/2};}
