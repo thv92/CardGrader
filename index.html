@@ -64,10 +64,10 @@
   .finetune{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
   .ft-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
   #ftLabel{font-size:12px;color:var(--ink-mute);font-weight:600}
-  .ft-step{background:var(--panel);border:1px solid var(--line-strong);color:var(--ink);padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;font-family:var(--mono);cursor:pointer;-webkit-appearance:none;appearance:none}
-  .ft-step:hover{border-color:var(--accent-mute)}
-  .ft-step:focus{outline:none;border-color:var(--accent-mute)}
-  .ft-step option{background:var(--surface);color:var(--ink)}
+  .stepbtns{display:flex;gap:4px}
+  .stepbtn{background:var(--panel);border:1px solid var(--line-strong);color:var(--ink-mute);padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;font-family:var(--mono);cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .stepbtn:hover{border-color:var(--accent-mute)}
+  .stepbtn.on{background:var(--surface);border-color:var(--accent-mute);color:var(--ink)}
   .dpad{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(2,40px);gap:6px;justify-content:center;margin:0 auto 10px}
   .dbtn{background:var(--panel);border:1px solid var(--line-strong);color:var(--ink);border-radius:8px;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
   .dbtn:hover{border-color:var(--accent-mute);color:var(--accent)}
@@ -188,11 +188,11 @@
         <div class="finetune" id="finetune">
           <div class="ft-head">
             <span id="ftLabel">Fine-tune &mdash; tap an edge dot to select</span>
-            <select id="ftStep" class="ft-step" aria-label="Nudge step size">
-              <option value="0.5">0.5 px</option>
-              <option value="1" selected>1 px</option>
-              <option value="5">5 px</option>
-            </select>
+            <div class="stepbtns" id="stepBtns">
+              <button class="stepbtn" data-step="0.5" type="button">0.5px</button>
+              <button class="stepbtn on" data-step="1" type="button">1px</button>
+              <button class="stepbtn" data-step="5" type="button">5px</button>
+            </div>
           </div>
           <div class="dpad">
             <button class="dbtn up" data-dir="up" type="button">&#9650;</button>
@@ -519,7 +519,7 @@ document.querySelectorAll('.dbtn').forEach(b=>{
 });
 window.addEventListener('pointerup',stopHold);
 window.addEventListener('blur',stopHold);
-$('ftStep').addEventListener('change',e=>{ftStep=parseFloat(e.target.value);});
+document.querySelectorAll('.stepbtn').forEach(b=>{b.addEventListener('click',()=>{ftStep=parseFloat(b.dataset.step);document.querySelectorAll('.stepbtn').forEach(x=>x.classList.toggle('on',x===b));});});
 
 // ---- Box-map target selector ----
 let mapBox='outer';   // which box the map is targeting
