@@ -9,7 +9,7 @@
     --bg:#1c1c1a;--surface:#2a2a27;--panel:#26262320;
     --line:#3a3a36;--line-strong:#4a4a45;
     --ink:#e8e6df;--ink-mute:#9a988f;--ink-faint:#6f6d65;
-    --accent:#8a9a7b;--accent-mute:#6f7d63;--warn:#b8895a;
+    --accent:#8a9a7b;--accent-mute:#6f7d63;--warn:#b8895a;--good:#7d9a6f;
     --radius:10px;
     --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
     --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
@@ -114,6 +114,10 @@
   .gcompany .nm{font-size:11px;color:var(--ink-faint)}
   .gcompany.miss .num{color:var(--ink-faint)}
   .hidden{display:none!important}
+  .autostat{font-size:11px;line-height:1.5;margin-top:8px;color:var(--ink-faint);min-height:0}
+  .autostat.work{color:var(--accent)}
+  .autostat.ok{color:var(--good)}
+  .autostat.warn{color:var(--warn)}
   .sheet-handle{display:none}
   @media(max-width:840px){
     body{padding:10px 10px 0}
@@ -214,6 +218,9 @@
             <button id="centerBtn" class="minibtn" type="button">Reset to center</button>
           </div>
         </div>
+        <div class="btnrow"><button class="btn" id="autoDetect" type="button">&#10003; Auto-detect card edges</button></div>
+        <div class="autostat" id="autoStat"></div>
+        <div class="btnrow"><button class="btn ghost" id="cropDetect" type="button">Detect in a region&hellip;</button></div>
         <div class="btnrow"><button class="btn ghost" id="reset">New image</button></div>
       </div>
       <div class="card hidden" id="meas">
@@ -352,15 +359,36 @@ function hitTest(cx,cy){
   candidates.sort((a,b)=>a.d-b.d);
   return candidates[0];
 }
+let cropMode=false, cropStart=null, cropRect=null;
+function enterCropMode(){
+  if(!srcImg()){return;}
+  cropMode=true;cropStart=null;cropRect=null;
+  setAutoStat('Crop mode: drag a box around just the card, then release to detect. Tap elsewhere to cancel.','work');
+  vp.style.cursor='crosshair';
+}
+function exitCropMode(){cropMode=false;cropStart=null;cropRect=null;vp.style.cursor='';render();}
+function cropRectToBase(){
+  if(!cropRect)return null;
+  return {x:Math.min(cropRect.x0,cropRect.x1),y:Math.min(cropRect.y0,cropRect.y1),
+          w:Math.abs(cropRect.x1-cropRect.x0),h:Math.abs(cropRect.y1-cropRect.y0)};
+}
 vp.addEventListener('pointerdown',e=>{
+  if(cropMode){const p=toCanvas(e.clientX,e.clientY);cropStart={x:p.x,y:p.y};cropRect={x0:p.x,y0:p.y,x1:p.x,y1:p.y};vp.setPointerCapture(e.pointerId);render();return;}
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   const hit=hitTest(e.clientX,e.clientY);
   if(hit){pendingSnap=snapshot();dragMoved=false;selected={box:hit.box,edge:hit.edge,i:hit.i};mapBox=hit.box;drag={box:hit.box,edge:hit.edge,i:hit.i,id:e.pointerId};vp.setPointerCapture(e.pointerId);updateFT();renderMap();render();showLoupe(e.clientX,e.clientY);return;}
   if(ptrs.size===1)panStart={x:e.clientX,y:e.clientY,px:panX,py:panY};
   if(ptrs.size===2){const a=[...ptrs.values()];pinchStart={d:dist(a[0],a[1]),z:zoom,mx:(a[0].x+a[1].x)/2,my:(a[0].y+a[1].y)/2};panStart=null;}
 });
-vp.addEventListener('pointermove',e=>{if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(drag&&drag.id===e.pointerId){dragMoved=true;moveHandle(e.clientX,e.clientY);showLoupe(e.clientX,e.clientY);return;}if(pinchStart&&ptrs.size>=2){const a=[...ptrs.values()];const d=dist(a[0],a[1]);const r=vp.getBoundingClientRect();setZoom(pinchStart.z*(d/pinchStart.d),pinchStart.mx-r.left,pinchStart.my-r.top);return;}if(panStart&&!drag&&ptrs.size===1&&zoom>1){panX=panStart.px+(e.clientX-panStart.x);panY=panStart.py+(e.clientY-panStart.y);clampPan();applyTransform();}});
-function endPtr(e){ptrs.delete(e.pointerId);if(drag&&drag.id===e.pointerId){if(dragMoved&&pendingSnap){commitSnap(pendingSnap);}pendingSnap=null;dragMoved=false;drag=null;hideLoupe();render();}if(ptrs.size<2)pinchStart=null;if(ptrs.size===0)panStart=null;}
+vp.addEventListener('pointermove',e=>{if(cropMode){if(cropStart){const p=toCanvas(e.clientX,e.clientY);cropRect.x1=p.x;cropRect.y1=p.y;render();}return;}if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});if(drag&&drag.id===e.pointerId){dragMoved=true;moveHandle(e.clientX,e.clientY);showLoupe(e.clientX,e.clientY);return;}if(pinchStart&&ptrs.size>=2){const a=[...ptrs.values()];const d=dist(a[0],a[1]);const r=vp.getBoundingClientRect();setZoom(pinchStart.z*(d/pinchStart.d),pinchStart.mx-r.left,pinchStart.my-r.top);return;}if(panStart&&!drag&&ptrs.size===1&&zoom>1){panX=panStart.px+(e.clientX-panStart.x);panY=panStart.py+(e.clientY-panStart.y);clampPan();applyTransform();}});
+function endPtr(e){
+  if(cropMode){
+    if(cropStart){const rb=cropRectToBase();const big=rb&&rb.w>15&&rb.h>15;cropMode=false;cropStart=null;vp.style.cursor='';
+      if(big){const r=rb;cropRect=null;render();runDetect(r);}else{cropRect=null;setAutoStat('Crop canceled.','');render();}}
+    return;
+  }
+  ptrs.delete(e.pointerId);if(drag&&drag.id===e.pointerId){if(dragMoved&&pendingSnap){commitSnap(pendingSnap);}pendingSnap=null;dragMoved=false;drag=null;hideLoupe();render();}if(ptrs.size<2)pinchStart=null;if(ptrs.size===0)panStart=null;
+}
 vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endPtr);
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 
@@ -425,7 +453,7 @@ function hideLoupe(){loupe.style.display='none';if(loupeHideTimer){clearTimeout(
 
 // Show the current side: if it has an image, show image+guides; otherwise show the upload drop state.
 function openSide(){
-  selected=null;
+  selected=null;setAutoStat('');
   $('sideCard').classList.remove('hidden');
   setSideButtons();
   if(srcImg()){
@@ -477,6 +505,173 @@ function defaultBoxes(){
     inner:mkBox(ox+pad,oy+pad,ox+ow-pad,oy+oh-pad)
   };
 }
+// Build an edge-box from four (possibly tilted) corners. Edge points sit on the straight run,
+// inset 18% from each corner so they clear rounded corners.
+function lerp(a,b,t){return {x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t};}
+function boxFromCorners(TL,TR,BR,BL){
+  const t=0.18,u=0.82;
+  return {
+    T:[lerp(TL,TR,t),lerp(TL,TR,u)],
+    R:[lerp(TR,BR,t),lerp(TR,BR,u)],
+    B:[lerp(BR,BL,t),lerp(BR,BL,u)],
+    L:[lerp(BL,TL,t),lerp(BL,TL,u)]
+  };
+}
+
+// ---------- Auto edge detection (OpenCV.js, lazy-loaded) ----------
+let cvReady=false,cvLoading=false;
+function setAutoStat(msg,cls){const e=$('autoStat');e.textContent=msg||'';e.className='autostat'+(cls?' '+cls:'');}
+function loadOpenCV(){
+  return new Promise((resolve,reject)=>{
+    if(cvReady)return resolve();
+    if(cvLoading){const iv=setInterval(()=>{if(cvReady){clearInterval(iv);resolve();}},150);return;}
+    cvLoading=true;
+    window.Module={onRuntimeInitialized(){cvReady=true;}};
+    const sc=document.createElement('script');
+    sc.src='https://docs.opencv.org/4.x/opencv.js';sc.async=true;
+    sc.onload=async()=>{
+      try{ if(window.cv instanceof Promise){window.cv=await window.cv;cvReady=true;} }catch(e){}
+      const iv=setInterval(()=>{if(cvReady){clearInterval(iv);resolve();}},150);
+      setTimeout(()=>{if(!cvReady){clearInterval(iv);reject(new Error('OpenCV init timeout'));}},20000);
+    };
+    sc.onerror=()=>{cvLoading=false;reject(new Error('Failed to load OpenCV. Check your connection.'));};
+    document.body.appendChild(sc);
+  });
+}
+async function runDetect(cropBase){
+  if(!srcImg()||!fullRes){return;}
+  setAutoStat('Loading detector\u2026 (first time downloads ~8MB)','work');
+  try{ await loadOpenCV(); }
+  catch(err){ setAutoStat(err.message||'Couldn\u2019t load the detector. Place edges manually.','warn'); return; }
+  setAutoStat(cropBase?'Detecting in the selected region\u2026':'Detecting card edges\u2026','work');
+  await new Promise(r=>setTimeout(r,30));
+  // convert crop (logical/base coords) to full-res pixel rect
+  let cropFR=null;
+  if(cropBase){
+    const sc=fullRes._scale||1;
+    cropFR={x:Math.max(0,Math.round(cropBase.x*sc)),y:Math.max(0,Math.round(cropBase.y*sc)),
+            w:Math.round(cropBase.w*sc),h:Math.round(cropBase.h*sc)};
+  }
+  let result;
+  try{ result=detectCard(cropFR); }
+  catch(err){ console.error(err); setAutoStat('Detection error \u2014 place edges manually.','warn'); return; }
+  if(!result){
+    setAutoStat(cropBase?'No clear card edge in that region. Try a tighter box around just the card.':'Couldn\u2019t find a clear card edge. Try \u201cDetect in a region\u201d and draw a box around the card.','warn');
+    return;
+  }
+  const inv=1/(fullRes._scale||1);
+  const C=result.corners.map(p=>({x:p.x*inv,y:p.y*inv}));
+  pushHistory();
+  store[side].outer=boxFromCorners(C[0],C[1],C[2],C[3]);
+  const cx=(C[0].x+C[1].x+C[2].x+C[3].x)/4, cy=(C[0].y+C[1].y+C[2].y+C[3].y)/4;
+  const inset=C.map(p=>({x:cx+(p.x-cx)*0.84, y:cy+(p.y-cy)*0.84}));
+  store[side].inner=boxFromCorners(inset[0],inset[1],inset[2],inset[3]);
+  selected=null;updateFT();renderMap();render();
+  const pct=Math.round(result.confidence*100);
+  if(result.confidence>=0.6) setAutoStat('Card detected (confidence '+pct+'%). Check the edges and fine-tune; set the inner box on the art border.','ok');
+  else setAutoStat('Rough detection (confidence '+pct+'%) \u2014 please verify each edge carefully before trusting the grade.','warn');
+}
+$('autoDetect').addEventListener('click',()=>runDetect(null));
+$('cropDetect').addEventListener('click',()=>enterCropMode());
+
+// Core detection: returns {corners:[TL,TR,BR,BL] in fullRes px, confidence:0..1} or null
+function detectCard(cropFR){
+  const cv=window.cv;
+  const full=cv.imread(fullRes);
+  let best=null,src=full,roi=null;
+  try{
+    if(cropFR){
+      // clamp crop to image bounds
+      const x=Math.max(0,Math.min(full.cols-2,cropFR.x)),y=Math.max(0,Math.min(full.rows-2,cropFR.y));
+      const w=Math.max(2,Math.min(full.cols-x,cropFR.w)),h=Math.max(2,Math.min(full.rows-y,cropFR.h));
+      roi=full.roi(new cv.Rect(x,y,w,h));src=roi;
+    }
+    const gray=new cv.Mat();
+    cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);
+    const imgArea=src.rows*src.cols;
+    best=bestFrom(cannyMask(gray),imgArea,best);
+    best=bestFrom(otsuMask(gray),imgArea,best);
+    gray.delete();
+    // offset corners from crop-local back to full-image coords
+    if(best&&cropFR){const ox=Math.max(0,cropFR.x),oy=Math.max(0,cropFR.y);
+      best.corners=best.corners.map(p=>({x:p.x+ox,y:p.y+oy}));}
+  } finally { if(roi)roi.delete();full.delete(); }
+  return best;
+}
+function cannyMask(gray){
+  const cv=window.cv,blur=new cv.Mat(),edges=new cv.Mat();
+  cv.GaussianBlur(gray,blur,new cv.Size(5,5),0);
+  cv.Canny(blur,edges,40,120);
+  const k=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(7,7));
+  cv.dilate(edges,edges,k);cv.erode(edges,edges,k);k.delete();
+  blur.delete();
+  return edges;
+}
+function otsuMask(gray){
+  const cv=window.cv,m=new cv.Mat();
+  cv.threshold(gray,m,0,255,cv.THRESH_BINARY+cv.THRESH_OTSU);
+  // card may be darker or lighter than bg; also try inverted by morphological closing
+  const k=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(9,9));
+  cv.morphologyEx(m,m,cv.MORPH_CLOSE,k);k.delete();
+  return m;
+}
+// scan contours of a binary mask, return the best card-like quad (vs current best)
+function bestFrom(mask,imgArea,best){
+  const cv=window.cv,contours=new cv.MatVector(),hier=new cv.Mat();
+  let bestScore=best?best.confidence:0;
+  try{
+    cv.findContours(mask,contours,hier,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);
+    for(let i=0;i<contours.size();i++){
+      const c=contours.get(i);
+      const area=cv.contourArea(c);
+      if(area<imgArea*0.08){c.delete();continue;}
+      let pts=null;const peri=cv.arcLength(c,true);
+      for(const eps of [0.02,0.03,0.05,0.08]){
+        const approx=new cv.Mat();
+        cv.approxPolyDP(c,approx,eps*peri,true);
+        if(approx.rows===4){pts=[];for(let j=0;j<4;j++)pts.push({x:approx.data32S[j*2],y:approx.data32S[j*2+1]});}
+        approx.delete();if(pts)break;
+      }
+      if(!pts){
+        const rot=cv.minAreaRect(c);const vtx=cv.RotatedRect.points(rot);
+        pts=vtx.map(p=>({x:p.x,y:p.y}));
+        const rectArea=rot.size.width*rot.size.height;
+        if(rectArea>0 && area/rectArea<0.75){c.delete();continue;}
+      }
+      const ordered=orderCorners(pts);
+      const score=scoreQuad(ordered,area,imgArea);
+      if(score>bestScore){bestScore=score;best={corners:ordered,confidence:score};}
+      c.delete();
+    }
+  } finally { mask.delete();contours.delete();hier.delete(); }
+  return best;
+}
+// order 4 points as TL,TR,BR,BL
+function orderCorners(p){
+  const bySum=[...p].sort((a,b)=>(a.x+a.y)-(b.x+b.y));
+  const TL=bySum[0],BR=bySum[3];
+  const byDiff=[...p].sort((a,b)=>(a.y-a.x)-(b.y-b.x));
+  const TR=byDiff[0],BL=byDiff[3];
+  return [TL,TR,BR,BL];
+}
+// confidence from: area fill, aspect ratio near a card (2.5:3.5≈0.714), right-angle-ness
+function scoreQuad(c,area,imgArea){
+  const [TL,TR,BR,BL]=c;
+  const w=(dist(TL,TR)+dist(BL,BR))/2, h=(dist(TL,BL)+dist(TR,BR))/2;
+  if(w<5||h<5)return 0;
+  const ar=Math.min(w,h)/Math.max(w,h);
+  const cardAR=2.5/3.5;                       // ≈0.714
+  const arScore=1-Math.min(1,Math.abs(ar-cardAR)/0.25);
+  const fill=Math.min(1,area/imgArea/0.85);   // prefer the card filling a good part of frame
+  // right angles: corners near 90°
+  const ang=(a,b,c2)=>{const v1={x:a.x-b.x,y:a.y-b.y},v2={x:c2.x-b.x,y:c2.y-b.y};
+    const d=(v1.x*v2.x+v1.y*v2.y)/((Math.hypot(v1.x,v1.y)*Math.hypot(v2.x,v2.y))||1);
+    return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI;};
+  const angs=[ang(BL,TL,TR),ang(TL,TR,BR),ang(TR,BR,BL),ang(BR,BL,TL)];
+  const angScore=1-Math.min(1,angs.reduce((s,a)=>s+Math.abs(a-90),0)/4/30);
+  return Math.max(0,Math.min(1, arScore*0.4 + fill*0.25 + angScore*0.35 ));
+}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 
 function moveHandle(cx,cy){
   const p=toCanvas(cx,cy);
@@ -638,6 +833,8 @@ function render(){
   }
   if(selBox==='outer')parts.push(boxSVG(s.outer,COL_OUTER,'outer'));
   if(showInner&&selBox==='inner')parts.push(boxSVG(s.inner,COL_INNER,'inner'));
+  if(cropMode&&cropRect){const rb=cropRectToBase();
+    parts.push('<rect x="'+rb.x+'" y="'+rb.y+'" width="'+rb.w+'" height="'+rb.h+'" fill="#ffffff14" stroke="#e8e6df" stroke-width="2" stroke-dasharray="6 4"/>');}
   ov.innerHTML=parts.join('');
   measure();
 }
