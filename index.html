@@ -120,23 +120,54 @@
   .autostat.ok{color:var(--good)}
   .autostat.warn{color:var(--warn)}
   .sheet-handle{display:none}
+  .floatcluster,.floatpuck{display:none}
   @media(max-width:840px){
     body{padding:10px 10px 0}
     .loupedock{display:block}
     .leftcol{position:sticky;top:8px;z-index:5}
-    /* controls become a bottom sheet */
+    /* controls become a bottom sheet (now holds only occasional controls) */
     .panel{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);
       border-top:1px solid var(--line-strong);border-radius:16px 16px 0 0;
       padding:0 14px 14px;gap:12px;max-height:62vh;overflow-y:auto;
-      box-shadow:0 -8px 28px #0008;transition:transform .25s ease}
-    .panel.collapsed{transform:translateY(calc(100% - 132px))}
+      box-shadow:0 -8px 28px #0008;transition:transform .25s ease;transform:translateY(calc(100% - 56px))}
+    .panel.open{transform:translateY(0)}
     .sheet-handle{display:flex;flex-direction:column;align-items:center;gap:6px;
       position:sticky;top:0;background:var(--surface);padding:8px 0 6px;cursor:pointer;z-index:2}
     .sheet-grip{width:38px;height:4px;border-radius:3px;background:var(--line-strong)}
     .sheet-label{font-size:11px;color:var(--ink-mute);font-weight:600}
-    /* keep room at bottom of image area so sheet doesn't cover it */
-    .wrap{padding-bottom:140px}
+    .wrap{padding-bottom:64px}
     .stage{min-height:300px}
+
+    /* floating control cluster */
+    .floatcluster{display:block;position:fixed;z-index:60;background:#1c1c1af2;
+      border:1px solid var(--line-strong);border-radius:16px;padding:12px 12px 10px;
+      box-shadow:0 6px 24px #000a;touch-action:none;max-width:calc(100vw - 16px)}
+    .floatcluster .fc-min{position:absolute;top:-12px;right:10px;width:28px;height:28px;border-radius:50%;
+      background:var(--surface);border:1px solid var(--line-strong);color:var(--ink-mute);
+      font-size:17px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:2}
+    .fc-grip{height:16px;margin:-4px 0 6px;display:flex;align-items:center;justify-content:center;cursor:grab}
+    .fc-grip:before{content:"";width:34px;height:4px;border-radius:3px;background:var(--line-strong)}
+    .fc-body{display:flex;gap:12px;align-items:flex-start}
+    .floatpuck{display:flex;position:fixed;z-index:60;width:54px;height:54px;border-radius:50%;
+      align-items:center;justify-content:center;background:#1c1c1af2;border:1px solid var(--accent-mute);
+      color:var(--ink);font-size:24px;box-shadow:0 6px 24px #000a;touch-action:none;cursor:pointer}
+    /* 8 anchor positions for both cluster and puck */
+    .floatcluster[data-anchor="tl"],.floatpuck[data-anchor="tl"]{top:12px;left:8px;right:auto;bottom:auto}
+    .floatcluster[data-anchor="tc"],.floatpuck[data-anchor="tc"]{top:12px;left:50%;right:auto;bottom:auto;transform:translateX(-50%)}
+    .floatcluster[data-anchor="tr"],.floatpuck[data-anchor="tr"]{top:12px;right:8px;left:auto;bottom:auto}
+    .floatcluster[data-anchor="rc"],.floatpuck[data-anchor="rc"]{top:50%;right:8px;left:auto;bottom:auto;transform:translateY(-50%)}
+    .floatcluster[data-anchor="br"],.floatpuck[data-anchor="br"]{bottom:16px;right:8px;left:auto;top:auto}
+    .floatcluster[data-anchor="bc"],.floatpuck[data-anchor="bc"]{bottom:16px;left:50%;right:auto;top:auto;transform:translateX(-50%)}
+    .floatcluster[data-anchor="bl"],.floatpuck[data-anchor="bl"]{bottom:16px;left:8px;right:auto;top:auto}
+    .floatcluster[data-anchor="lc"],.floatpuck[data-anchor="lc"]{top:50%;left:8px;right:auto;bottom:auto;transform:translateY(-50%)}
+    .floatcluster.dragging,.floatpuck.dragging{transition:none;opacity:.92}
+    /* compact the finetune contents inside the cluster */
+    #floatCluster .finetune{display:flex;gap:12px;align-items:flex-start}
+    #floatCluster .ft-head{flex-direction:column;align-items:stretch;gap:6px;margin:0}
+    #floatCluster .histrow{display:none}
+    #floatCluster .mapsel{margin:0}
+    #floatCluster #boxmap{width:104px;height:104px}
+    #floatCluster .map-cap{display:none}
   }
 </style>
 </head>
@@ -174,6 +205,11 @@
       <input type="file" id="cam" accept="image/*" capture="environment" hidden>
     </div>
     </div>
+    <div id="floatCluster" class="floatcluster hidden" data-anchor="br">
+      <button class="fc-min" id="fcMin" type="button" aria-label="Minimize controls"><span>&minus;</span></button>
+      <div class="fc-body" id="fcBody"></div>
+    </div>
+    <button id="floatPuck" class="floatpuck hidden" data-anchor="br" type="button" aria-label="Show controls">&#10021;</button>
     <div class="panel" id="panel">
       <div class="sheet-handle" id="sheetHandle"><div class="sheet-grip"></div><div class="sheet-label" id="sheetLabel">Controls</div></div>
       <div class="card hidden" id="sideCard">
@@ -458,6 +494,10 @@ function endPtr(e){
   ptrs.delete(e.pointerId);if(drag&&drag.id===e.pointerId){if(dragMoved&&pendingSnap){commitSnap(pendingSnap);}pendingSnap=null;dragMoved=false;drag=null;hideLoupe();render();}if(ptrs.size<2)pinchStart=null;if(ptrs.size===0)panStart=null;
 }
 vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endPtr);
+vp.addEventListener('lostpointercapture',endPtr);
+// Safety net: if the button releases outside the canvas (capture lost / left the window), end the drag.
+window.addEventListener('pointerup',e=>{if(drag||cropDrag||panStart||pinchStart)endPtr(e);});
+window.addEventListener('blur',()=>{if(drag){if(dragMoved&&pendingSnap)commitSnap(pendingSnap);pendingSnap=null;dragMoved=false;drag=null;hideLoupe();render();}cropDrag=null;ptrs.clear();panStart=null;pinchStart=null;});
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 
 // Core loupe renderer: takes a canvas-space point and the screen point to anchor the floating loupe near.
@@ -539,12 +579,14 @@ function openSide(){
     stage.classList.remove('empty');stage.classList.add('loaded');drop.style.display='none';vp.classList.add('on');
     fitImage();ensureQuads(false);updateFT();updateHistButtons();renderMap();render();
     $('sideHint').textContent=side==='front'?'Front photo \u2014 graded against front centering tolerances.':'Back photo \u2014 graded against back centering tolerances.';
+    setupFloatCluster();showFloatCluster(true);
   }else{
     $('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');
     stage.classList.add('empty');stage.classList.remove('loaded');drop.style.display='';vp.classList.remove('on');
     ov.innerHTML='';clearDock();
     $('dropTitle').textContent=side==='back'?'Upload the back of the card':'Tap to upload, drop, or paste a card image';
     $('sideHint').textContent=side==='back'?'No back photo yet \u2014 upload one to grade the back. Front is saved.':'Front side.';
+    $('floatCluster').classList.add('hidden');$('floatPuck').classList.add('hidden');
   }
 }
 $('reset').addEventListener('click',()=>{images={front:null,back:null};store={front:null,back:null};selected=null;clearHistory();updateFT();side='front';setSideButtons();stage.classList.add('empty');stage.classList.remove('loaded');drop.style.display='';vp.classList.remove('on');$('sideCard').classList.add('hidden');$('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');file.value='';cam.value='';ov.innerHTML='';clearDock();$('dropTitle').textContent='Tap to upload, drop, or paste a card image';});
@@ -554,9 +596,91 @@ $('sideFront').addEventListener('click',()=>{side='front';openSide();});
 $('sideBack').addEventListener('click',()=>{side='back';openSide();});
 // Mobile bottom-sheet expand/collapse
 $('sheetHandle').addEventListener('click',()=>{
-  const p=$('panel'),collapsed=p.classList.toggle('collapsed');
-  $('sheetLabel').textContent=collapsed?'Controls \u2014 tap to open':'Controls';
+  const p=$('panel'),open=p.classList.toggle('open');
+  $('sheetLabel').textContent=open?'More controls':'More \u2014 tap to open';
 });
+
+// ---- Mobile floating control cluster (D-pad + selector + step) ----
+const isMobileLayout=()=>window.matchMedia('(max-width:840px)').matches;
+let fcMoved=false;
+function setupFloatCluster(){
+  if(!isMobileLayout()||fcMoved)return;
+  const ft=$('finetune'); if(!ft)return;
+  // move the finetune block (D-pad/selector/step) into the floating cluster, preserving listeners
+  const grip=document.createElement('div');grip.className='fc-grip';
+  $('fcBody').appendChild(ft);
+  $('fcBody').insertBefore(grip,$('fcBody').firstChild);
+  fcMoved=true;
+}
+function showFloatCluster(show){
+  if(!isMobileLayout())return;
+  $('floatCluster').classList.toggle('hidden',!show);
+  $('floatPuck').classList.add('hidden');
+}
+// minimize / expand
+$('fcMin').addEventListener('click',()=>{
+  $('floatCluster').classList.add('hidden');
+  const a=$('floatCluster').dataset.anchor||'br';
+  const puck=$('floatPuck');puck.dataset.anchor=a;puck.classList.remove('hidden');
+  clearInline(puck);
+});
+$('floatPuck').addEventListener('click',e=>{
+  if(puckDragged)return; // ignore click that ends a drag
+  const a=$('floatPuck').dataset.anchor||'br';
+  $('floatPuck').classList.add('hidden');
+  const fc=$('floatCluster');fc.dataset.anchor=a;fc.classList.remove('hidden');
+  clearInline(fc);
+});
+function clearInline(el){el.style.left=el.style.top=el.style.right=el.style.bottom=el.style.transform='';}
+
+// dragging + snap to nearest of 8 anchors
+const ANCHORS8=['tl','tc','tr','rc','br','bc','bl','lc'];
+function anchorPoint(a){
+  const w=window.innerWidth,h=window.innerHeight,m=20;
+  const xs={l:m,c:w/2,r:w-m},ys={t:m,c:h/2,b:h-m};
+  const map={tl:[xs.l,ys.t],tc:[xs.c,ys.t],tr:[xs.r,ys.t],rc:[xs.r,ys.c],br:[xs.r,ys.b],bc:[xs.c,ys.b],bl:[xs.l,ys.b],lc:[xs.l,ys.c]};
+  return map[a];
+}
+function nearestAnchor(cx,cy){
+  let best='br',bd=Infinity;
+  for(const a of ANCHORS8){const p=anchorPoint(a);const d=(p[0]-cx)**2+(p[1]-cy)**2;if(d<bd){bd=d;best=a;}}
+  return best;
+}
+let puckDragged=false;
+function makeDraggable(el,gripGated){
+  let dragging=false,moved=false,offx=0,offy=0,pid=null;
+  const start=e=>{
+    dragging=true;moved=false;pid=e.pointerId;
+    const r=el.getBoundingClientRect();offx=e.clientX-r.left;offy=e.clientY-r.top;
+    clearInline(el);el.style.left=r.left+'px';el.style.top=r.top+'px';el.classList.add('dragging');
+    el.setPointerCapture&&el.setPointerCapture(e.pointerId);
+    e.preventDefault();e.stopPropagation();
+  };
+  const move=e=>{
+    if(!dragging||e.pointerId!==pid)return;
+    moved=true;
+    el.style.left=(e.clientX-offx)+'px';el.style.top=(e.clientY-offy)+'px';
+  };
+  const end=e=>{
+    if(!dragging)return;dragging=false;el.classList.remove('dragging');
+    const r=el.getBoundingClientRect();const a=nearestAnchor(r.left+r.width/2,r.top+r.height/2);
+    el.dataset.anchor=a;clearInline(el);
+    if(el===$('floatPuck')){puckDragged=moved;setTimeout(()=>puckDragged=false,50);}
+  };
+  const startGuarded=e=>{
+    if(gripGated && !e.target.closest('.fc-grip'))return;  // cluster: only from grip
+    start(e);
+  };
+  el.addEventListener('pointerdown',startGuarded);
+  window.addEventListener('pointermove',move);
+  window.addEventListener('pointerup',end);
+  window.addEventListener('pointercancel',end);
+}
+// init drag: cluster only starts from its grip; puck drags from anywhere
+makeDraggable($('floatCluster'),true);
+makeDraggable($('floatPuck'),false);
+
+
 function setSideButtons(){$('sideFront').classList.toggle('on',side==='front');$('sideBack').classList.toggle('on',side==='back');$('sideLabel').textContent=side;}
 
 function ensureQuads(redo){
