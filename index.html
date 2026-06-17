@@ -53,7 +53,11 @@
   .zbar{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;z-index:20}
   .zbtn{width:34px;height:34px;border-radius:8px;background:#1c1c1ae6;border:1px solid var(--line-strong);color:var(--ink);font-size:17px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center}
   .zbtn:hover{border-color:var(--accent-mute)}
-  .zlabel{position:absolute;left:10px;bottom:10px;z-index:20;background:#1c1c1ae6;border:1px solid var(--line);border-radius:7px;padding:5px 9px;font-family:var(--mono);font-size:11px;color:var(--ink-mute)}
+  .zlabel{position:absolute;left:10px;bottom:10px;z-index:20;background:#1c1c1ae6;border:1px solid var(--line);border-radius:7px;padding:5px 9px;font-family:var(--mono);font-size:11px;color:var(--ink-mute);cursor:pointer}
+  .zlabel:hover{border-color:var(--accent-mute);color:var(--ink)}
+  .zmenu{position:absolute;left:10px;bottom:42px;z-index:30;background:#1c1c1af2;border:1px solid var(--line-strong);border-radius:9px;padding:5px;display:flex;flex-direction:column;gap:3px;box-shadow:0 6px 24px #000a}
+  .zmenu button{background:transparent;border:none;color:var(--ink);font-family:var(--mono);font-size:12px;padding:7px 14px;border-radius:6px;text-align:left;cursor:pointer;white-space:nowrap}
+  .zmenu button:hover{background:var(--surface)}
   .panel{display:flex;flex-direction:column;gap:16px}
   .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
   .card h2{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-mute);font-weight:600;margin-bottom:12px}
@@ -78,6 +82,9 @@
   .dbtn.right{grid-column:3;grid-row:2}
   .dbtn.down{grid-column:2;grid-row:2}
   .dbtn:disabled{opacity:.35;cursor:not-allowed}
+  .btn:disabled,.btn.ghost:disabled,.minibtn:disabled{opacity:.4;cursor:not-allowed;pointer-events:none}
+  .tg input:disabled+*,.tg:has(input:disabled){opacity:.45}
+  label.tg:has(input:disabled){cursor:not-allowed}
   .ft-cycle{display:flex;gap:8px}
   .ft-cycle .minibtn{flex:1}
   .histrow{display:flex;gap:8px;margin-top:8px}
@@ -121,22 +128,44 @@
   .autostat.warn{color:var(--warn)}
   .sheet-handle{display:none}
   .floatcluster,.floatpuck{display:none}
+  .dockinfo{display:none}
+  .mobilebar,.panel-backdrop{display:none}
   @media(max-width:840px){
     body{padding:10px 10px 0}
     .loupedock{display:block}
+    .dockwrap{display:flex;gap:14px;align-items:center;justify-content:center}
+    .dockinfo{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1;max-width:200px}
+    .di-label{font-size:12px;color:#d4537e;font-weight:600;line-height:1.3}
+    .di-ratios{display:flex;gap:14px;font-size:12px;color:var(--ink-mute)}
+    .di-ratios span b,.di-ratios .v{color:var(--ink);font-weight:600}
+    .di-grades{font-size:12px;color:var(--ink);line-height:1.5;border-top:1px solid var(--line);padding-top:7px}
     .leftcol{position:sticky;top:8px;z-index:5}
-    /* controls become a bottom sheet (now holds only occasional controls) */
-    .panel{position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--surface);
-      border-top:1px solid var(--line-strong);border-radius:16px 16px 0 0;
-      padding:0 14px 14px;gap:12px;max-height:62vh;overflow-y:auto;
-      box-shadow:0 -8px 28px #0008;transition:transform .25s ease;transform:translateY(calc(100% - 56px))}
-    .panel.open{transform:translateY(0)}
-    .sheet-handle{display:flex;flex-direction:column;align-items:center;gap:6px;
-      position:sticky;top:0;background:var(--surface);padding:8px 0 6px;cursor:pointer;z-index:2}
-    .sheet-grip{width:38px;height:4px;border-radius:3px;background:var(--line-strong)}
-    .sheet-label{font-size:11px;color:var(--ink-mute);font-weight:600}
-    .wrap{padding-bottom:64px}
+    .wrap{padding-bottom:20px}
     .stage{min-height:300px}
+    /* panel becomes a centered popover opened by the … button (no longer a stickied sheet) */
+    .panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.98);
+      width:calc(100vw - 32px);max-width:380px;max-height:80vh;overflow-y:auto;z-index:70;
+      background:var(--surface);border:1px solid var(--line-strong);border-radius:16px;
+      padding:14px;gap:12px;box-shadow:0 12px 40px #000b;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
+    .panel.open{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+    .panel-backdrop{position:fixed;inset:0;z-index:65;background:#000a;opacity:0;pointer-events:none;transition:opacity .15s}
+    .panel-backdrop.open{opacity:1;pointer-events:auto}
+    .sheet-handle{display:none}
+    /* permanent front/back + more bar, inline above the loupe */
+    .mobilebar{display:flex;justify-content:center;z-index:55;gap:6px;margin:0 0 10px;
+      background:transparent;border:none;padding:0}
+    .mobilebar button{background:#1c1c1a;border:1px solid var(--line-strong);color:var(--ink-mute);font-size:13px;font-weight:600;
+      padding:9px 20px;border-radius:9px;cursor:pointer;display:flex;align-items:center;gap:5px}
+    .mobilebar button.on{background:var(--surface);border-color:var(--accent-mute);color:var(--ink)}
+    .mobilebar button:disabled{opacity:.4;pointer-events:none}
+    .mobilebar .mb-more{padding:9px 18px}
+    header .sub{display:none}
+    header{margin-bottom:12px;padding-bottom:12px}
+    header h1{font-size:16px}
+    .panel-backdrop{display:block}
+    #sideCard .seg-ctl{display:none}
+    /* grades + measurement are shown up top on mobile, not in the panel */
+    #meas,#gcard{display:none}
 
     /* floating control cluster */
     .floatcluster{display:block;position:fixed;z-index:60;background:#1c1c1af2;
@@ -161,12 +190,21 @@
     .floatcluster[data-anchor="bl"],.floatpuck[data-anchor="bl"]{bottom:16px;left:8px;right:auto;top:auto}
     .floatcluster[data-anchor="lc"],.floatpuck[data-anchor="lc"]{top:50%;left:8px;right:auto;bottom:auto;transform:translateY(-50%)}
     .floatcluster.dragging,.floatpuck.dragging{transition:none;opacity:.92}
-    /* compact the finetune contents inside the cluster */
-    #floatCluster .finetune{display:flex;gap:12px;align-items:flex-start}
-    #floatCluster .ft-head{flex-direction:column;align-items:stretch;gap:6px;margin:0}
+    /* compact the finetune contents inside the cluster: two tight columns */
+    #floatCluster{padding:14px 12px 12px}
+    #floatCluster .finetune{display:flex;gap:14px;align-items:flex-start;margin:0;padding:0;border:none}
+    #floatCluster .ft-head{display:none}              /* hide the long label row */
     #floatCluster .histrow{display:none}
-    #floatCluster .mapsel{margin:0}
-    #floatCluster #boxmap{width:104px;height:104px}
+    /* left column: step buttons stacked above the D-pad */
+    #floatCluster .dpad{margin:0}
+    #floatCluster .ft-col-left{display:flex;flex-direction:column;gap:8px;align-items:center}
+    #floatCluster .stepbtns{display:flex;gap:4px;justify-content:center}
+    #floatCluster .stepbtn{padding:5px 8px}
+    /* right column: Out/In toggle above the compact box-map */
+    #floatCluster .mapsel{margin:0;gap:6px}
+    #floatCluster .map-toggle{gap:5px}
+    #floatCluster .map-toggle button{padding:5px 10px;font-size:11px}
+    #floatCluster #boxmap{width:118px;height:118px}
     #floatCluster .map-cap{display:none}
   }
 </style>
@@ -179,10 +217,22 @@
   </header>
   <div class="layout">
     <div class="leftcol">
-    <div class="loupedock" id="loupeDock">
-      <canvas id="dockC" width="150" height="150"></canvas>
-      <div class="dockcx v"></div><div class="dockcx h"></div>
-      <div class="dockcap" id="dockCap">Select or drag a handle to magnify</div>
+    <div id="mobileBar" class="mobilebar hidden">
+      <button id="mbFront" class="on" type="button">Front</button>
+      <button id="mbBack" type="button">Back</button>
+      <button id="mbMore" class="mb-more" type="button">Menu</button>
+    </div>
+    <div class="dockwrap" id="dockWrap">
+      <div class="loupedock" id="loupeDock">
+        <canvas id="dockC" width="150" height="150"></canvas>
+        <div class="dockcx v"></div><div class="dockcx h"></div>
+        <div class="dockcap" id="dockCap">Select or drag a handle to magnify</div>
+      </div>
+      <div class="dockinfo" id="dockInfo">
+        <div class="di-label" id="diLabel">Tap a handle to select</div>
+        <div class="di-ratios"><span id="diLR">L/R &mdash;</span><span id="diTB">T/B &mdash;</span></div>
+        <div class="di-grades" id="diGrades">&mdash;</div>
+      </div>
     </div>
     <div class="stage empty" id="stage">
       <div class="drop" id="drop">
@@ -198,20 +248,27 @@
       <div id="vp">
         <div id="pan"><canvas id="view"></canvas><svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg></div>
         <div id="loupe"><canvas id="loupeC" width="124" height="124"></canvas><div class="cx"></div><div class="cx h"></div></div>
-        <div class="zlabel" id="zlabel">100%</div>
+        <button class="zlabel" id="zlabel" type="button">100%</button>
+        <div class="zmenu hidden" id="zmenu">
+          <button data-z="1" type="button">Fit (100%)</button>
+          <button data-z="2" type="button">200%</button>
+          <button data-z="3" type="button">300%</button>
+          <button data-z="4" type="button">400%</button>
+          <button data-z="6" type="button">600%</button>
+        </div>
         <div class="zbar"><button class="zbtn" id="zout" type="button">&minus;</button><button class="zbtn" id="zfit" type="button">&#9633;</button><button class="zbtn" id="zin" type="button">+</button></div>
       </div>
       <input type="file" id="file" accept="image/*" hidden>
       <input type="file" id="cam" accept="image/*" capture="environment" hidden>
     </div>
     </div>
+    <div id="panelBackdrop" class="panel-backdrop"></div>
     <div id="floatCluster" class="floatcluster hidden" data-anchor="br">
       <button class="fc-min" id="fcMin" type="button" aria-label="Minimize controls"><span>&minus;</span></button>
       <div class="fc-body" id="fcBody"></div>
     </div>
     <button id="floatPuck" class="floatpuck hidden" data-anchor="br" type="button" aria-label="Show controls">&#10021;</button>
     <div class="panel" id="panel">
-      <div class="sheet-handle" id="sheetHandle"><div class="sheet-grip"></div><div class="sheet-label" id="sheetLabel">Controls</div></div>
       <div class="card hidden" id="sideCard">
         <div class="seg-ctl">
           <button id="sideFront" class="on" type="button">Front</button>
@@ -259,6 +316,7 @@
         <div class="autostat" id="autoStat"></div>
         <div class="btnrow"><button class="btn ghost" id="cropDetect" type="button">Detect in a region&hellip;</button></div>
         <div class="btnrow hidden" id="cropBar"><button class="btn ghost" id="cropCancel" type="button">Cancel</button><button class="btn" id="cropConfirm" type="button">Detect</button></div>
+        <div class="btnrow"><button class="btn ghost" id="resetHandles" type="button">&#8635; Reset handles to center</button></div>
         <div class="btnrow"><button class="btn ghost" id="reset">New image</button></div>
       </div>
       <div class="card hidden" id="meas">
@@ -394,6 +452,9 @@ function setZoom(z,cx,cy){const vw=vp.clientWidth,vh=vp.clientHeight;cx=cx==null
 $('zin').addEventListener('click',()=>setZoom(zoom*1.4));
 $('zout').addEventListener('click',()=>setZoom(zoom/1.4));
 $('zfit').addEventListener('click',()=>setZoom(1));
+$('zlabel').addEventListener('click',e=>{e.stopPropagation();$('zmenu').classList.toggle('hidden');});
+$('zmenu').querySelectorAll('button').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();setZoom(parseFloat(b.dataset.z));$('zmenu').classList.add('hidden');}));
+document.addEventListener('click',()=>$('zmenu').classList.add('hidden'));
 vp.addEventListener('wheel',e=>{e.preventDefault();const r=vp.getBoundingClientRect();setZoom(zoom*(e.deltaY<0?1.15:.87),e.clientX-r.left,e.clientY-r.top);},{passive:false});
 // pointer -> image space: subtract pan, zoom, and the MARGIN inset
 function toCanvas(cx,cy){const r=vp.getBoundingClientRect();return{x:(cx-r.left-panX)/zoom-MARGIN,y:(cy-r.top-panY)/zoom-MARGIN};}
@@ -574,6 +635,7 @@ function openSide(){
   selected=null;setAutoStat('');
   $('sideCard').classList.remove('hidden');
   setSideButtons();
+  $('mobileBar').classList.remove('hidden');syncMobileBar();  // bar is always present
   if(srcImg()){
     $('ctl').classList.remove('hidden');$('meas').classList.remove('hidden');$('gcard').classList.remove('hidden');
     stage.classList.remove('empty');stage.classList.add('loaded');drop.style.display='none';vp.classList.add('on');
@@ -581,24 +643,38 @@ function openSide(){
     $('sideHint').textContent=side==='front'?'Front photo \u2014 graded against front centering tolerances.':'Back photo \u2014 graded against back centering tolerances.';
     setupFloatCluster();showFloatCluster(true);
   }else{
-    $('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');
+    $('ctl').classList.toggle('hidden',!isMobileLayout());  // on mobile keep controls visible (grayed); hide on desktop
+    $('meas').classList.add('hidden');$('gcard').classList.add('hidden');
     stage.classList.add('empty');stage.classList.remove('loaded');drop.style.display='';vp.classList.remove('on');
     ov.innerHTML='';clearDock();
     $('dropTitle').textContent=side==='back'?'Upload the back of the card':'Tap to upload, drop, or paste a card image';
     $('sideHint').textContent=side==='back'?'No back photo yet \u2014 upload one to grade the back. Front is saved.':'Front side.';
     $('floatCluster').classList.add('hidden');$('floatPuck').classList.add('hidden');
   }
+  updateMenuAvailability();
 }
-$('reset').addEventListener('click',()=>{images={front:null,back:null};store={front:null,back:null};selected=null;clearHistory();updateFT();side='front';setSideButtons();stage.classList.add('empty');stage.classList.remove('loaded');drop.style.display='';vp.classList.remove('on');$('sideCard').classList.add('hidden');$('ctl').classList.add('hidden');$('meas').classList.add('hidden');$('gcard').classList.add('hidden');file.value='';cam.value='';ov.innerHTML='';clearDock();$('dropTitle').textContent='Tap to upload, drop, or paste a card image';});
+// Gray out menu actions that need an image for the current side when none is uploaded yet.
+function updateMenuAvailability(){
+  const has=!!srcImg();
+  ['autoDetect','cropDetect','reset','resetHandles','centerBtn'].forEach(id=>{
+    const el=$(id); if(!el)return;
+    el.disabled=!has;
+  });
+  document.querySelectorAll('#tInner,#tGuides').forEach(el=>{el.disabled=!has;});
+}
+$('reset').addEventListener('click',()=>{images={front:null,back:null};store={front:null,back:null};selected=null;clearHistory();updateFT();side='front';setSideButtons();stage.classList.add('empty');stage.classList.remove('loaded');drop.style.display='';vp.classList.remove('on');$('sideCard').classList.add('hidden');$('ctl').classList.toggle('hidden',!isMobileLayout());$('meas').classList.add('hidden');$('gcard').classList.add('hidden');file.value='';cam.value='';ov.innerHTML='';clearDock();$('dropTitle').textContent='Tap to upload, drop, or paste a card image';openPanel(false);syncMobileBar();updateMenuAvailability();});
 $('tInner').addEventListener('change',render);
 $('tGuides').addEventListener('change',render);
 $('sideFront').addEventListener('click',()=>{side='front';openSide();});
 $('sideBack').addEventListener('click',()=>{side='back';openSide();});
-// Mobile bottom-sheet expand/collapse
-$('sheetHandle').addEventListener('click',()=>{
-  const p=$('panel'),open=p.classList.toggle('open');
-  $('sheetLabel').textContent=open?'More controls':'More \u2014 tap to open';
-});
+// Mobile: … opens the controls popover; front/back mirror the desktop toggle
+function openPanel(open){$('panel').classList.toggle('open',open);$('panelBackdrop').classList.toggle('open',open);}
+$('mbMore').addEventListener('click',()=>openPanel(!$('panel').classList.contains('open')));
+$('panelBackdrop').addEventListener('click',()=>openPanel(false));
+$('mbFront').addEventListener('click',()=>{side='front';openSide();});
+$('mbBack').addEventListener('click',()=>{side='back';openSide();});
+$('resetHandles').addEventListener('click',()=>{if(!srcImg())return;pushHistory();store[side]=defaultBoxes();selected=null;updateFT();renderMap();render();openPanel(false);});
+function syncMobileBar(){const f=$('mbFront'),b=$('mbBack');if(f&&b){f.classList.toggle('on',side==='front');b.classList.toggle('on',side==='back');}}
 
 // ---- Mobile floating control cluster (D-pad + selector + step) ----
 const isMobileLayout=()=>window.matchMedia('(max-width:840px)').matches;
@@ -606,10 +682,18 @@ let fcMoved=false;
 function setupFloatCluster(){
   if(!isMobileLayout()||fcMoved)return;
   const ft=$('finetune'); if(!ft)return;
-  // move the finetune block (D-pad/selector/step) into the floating cluster, preserving listeners
+  const stepbtns=$('stepBtns'), dpad=ft.querySelector('.dpad'), mapsel=ft.querySelector('.mapsel');
+  // build left column = step buttons above D-pad (appendChild moves the live nodes, keeping listeners)
+  const left=document.createElement('div');left.className='ft-col-left';
+  left.appendChild(stepbtns);
+  left.appendChild(dpad);
+  // NOTE: keep .ft-head and .histrow in the DOM (hidden via CSS) so #ftLabel/#undoBtn/#redoBtn
+  // still resolve — removing them caused null refs in updateFT()/updateHistButtons().
+  ft.insertBefore(left,mapsel);
+  // move the whole finetune into the cluster with a drag grip on top
   const grip=document.createElement('div');grip.className='fc-grip';
+  $('fcBody').appendChild(grip);
   $('fcBody').appendChild(ft);
-  $('fcBody').insertBefore(grip,$('fcBody').firstChild);
   fcMoved=true;
 }
 function showFloatCluster(show){
@@ -904,13 +988,15 @@ const EDGE_NAMES={T:'top',R:'right',B:'bottom',L:'left'};
 function updateFT(){
   const dis=!selected;
   document.querySelectorAll('.dbtn').forEach(b=>b.disabled=dis);
+  let lbl;
   if(selected){
     const boxName=selected.box==='outer'?'Outer':'Inner';
-    if(selected.i==='mid') $('ftLabel').innerHTML=boxName+' '+EDGE_NAMES[selected.edge]+' edge \u00b7 whole line';
-    else $('ftLabel').innerHTML=boxName+' '+EDGE_NAMES[selected.edge]+' edge \u00b7 pt '+(selected.i+1);
+    lbl=selected.i==='mid'?boxName+' '+EDGE_NAMES[selected.edge]+' edge \u00b7 whole line':boxName+' '+EDGE_NAMES[selected.edge]+' edge \u00b7 pt '+(selected.i+1);
   }else{
-    $('ftLabel').textContent='Fine-tune \u2014 tap a dot or edge bar to select';
+    lbl='Fine-tune \u2014 tap a dot or edge bar to select';
   }
+  $('ftLabel').innerHTML=lbl;
+  const dl=$('diLabel'); if(dl)dl.textContent=selected?lbl:'Tap a handle to select';
 }
 function nudge(dir){
   if(!selected)return;
@@ -1122,6 +1208,14 @@ function measure(){
   seg('segLR',left,right);seg('segTB',top,bottom);
   $('mLR').textContent=lr.a+'/'+lr.b;$('mTB').textContent=tb.a+'/'+tb.b;
   const worst=lr.r>=tb.r?lr:tb;$('mWorst').textContent=worst.a+'/'+worst.b;
+  // color tiers from PSA cutoffs for the current side: green=passes 10, amber=passes 9, red=worse
+  const c10=side==='front'?1.2222:3.0, c9=side==='front'?1.5:9.0;
+  const tierColor=r=>r<=c10*1.012?'#7d9a6f':(r<=c9*1.012?'#b8895a':'#c2544e');
+  const dlr=$('diLR'),dtb=$('diTB');
+  if(dlr)dlr.innerHTML='L/R <span class="v" style="color:'+tierColor(lr.r)+'">'+lr.a+'/'+lr.b+'</span>';
+  if(dtb)dtb.innerHTML='T/B <span class="v" style="color:'+tierColor(tb.r)+'">'+tb.a+'/'+tb.b+'</span>';
+  // also color the desktop measurement values
+  $('mLR').style.color=tierColor(lr.r);$('mTB').style.color=tierColor(tb.r);$('mWorst').style.color=tierColor(worst.r);
   renderGrades(worst.r);
 }
 function ratio(a,b){a=Math.max(0,a);b=Math.max(0,b);const big=Math.max(a,b),small=Math.min(a,b),t=a+b||1;return{a:Math.round(big/t*100),b:Math.round(small/t*100),r:big/(small||1e-4)};}
@@ -1131,21 +1225,34 @@ const ORDER=['PSA','BGS','CGC','TAG'];
 const LABEL={PSA:'PSA',BGS:'Beckett (BGS)',CGC:'CGC',TAG:'TAG'};
 function renderGrades(worstRatio){
   const key=side==='front'?'fw':'bw';
+  const compact=[];
   const html=ORDER.map(co=>{
     const rows=GRADES[co];if(!rows)return '';
-    // rows are ordered high->low; pick the highest grade whose allowed worst-ratio >= measured
     let best=null;
     for(const r of rows){ if(worstRatio<=r[key]*1.012){best=r;break;} }
     if(!best){
+      compact.push(LABEL[co].replace(' (BGS)','')+' \u2013');
       const cls='gcompany miss';
       return '<div class="'+cls+'"><span class="co">'+LABEL[co]+'</span><div class="gv"><span class="num">&mdash;</span><span class="nm">below scale</span></div></div>';
     }
     const std=side==='front'?best.f:best.b;
+    compact.push((co==='BGS'?'BGS':co)+' '+best.n);
     return '<div class="gcompany"><span class="co">'+LABEL[co]+'</span><div class="gv"><span class="num">'+best.n+'</span><span class="nm">'+shortName(best.g)+' &middot; '+std+'</span></div></div>';
   }).join('');
   $('grades').innerHTML=html;
+  const dg=$('diGrades'); if(dg)dg.textContent=compact.join(' \u00b7 ');
 }
 function shortName(g){return g.replace(/\s*\d+(\.\d+)?$/,'').trim();}
+
+// startup: on mobile, surface the persistent Front/Back/More bar and disable image-dependent menu items
+(function initMobile(){
+  if(isMobileLayout()){
+    $('mobileBar').classList.remove('hidden');
+    $('ctl').classList.remove('hidden');
+    syncMobileBar();
+  }
+  updateMenuAvailability();
+})();
 </script>
 </body>
 </html>
