@@ -25,7 +25,8 @@
   .layout{display:grid;grid-template-columns:1fr 326px;gap:20px}
   .leftcol{display:flex;flex-direction:column;gap:12px;min-width:0}
   @media(max-width:840px){.layout{grid-template-columns:1fr}}
-  .loupedock{display:none;position:relative;align-self:center;width:150px;height:150px;border-radius:50%;border:2px solid var(--accent-mute);overflow:hidden;background:#000;flex-shrink:0}
+  .loupedock{display:block;position:relative;align-self:center;width:150px;height:150px;border-radius:50%;border:2px solid var(--accent-mute);overflow:hidden;background:#000;flex-shrink:0}
+  .dockwrap{display:flex;gap:14px;align-items:center;justify-content:center;margin-bottom:14px}
   .loupedock canvas{display:block}
   .loupedock .dockcx{position:absolute;background:#ffffff7a;pointer-events:none}
   .loupedock .dockcx.v{left:50%;top:0;width:1px;height:100%;transform:translateX(-.5px)}
@@ -128,8 +129,26 @@
   .autostat.warn{color:var(--warn)}
   .sheet-handle{display:none}
   .floatcluster,.floatpuck{display:none}
-  .dockinfo{display:none}
+  .dockinfo{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1;max-width:240px}
+  .di-label{font-size:12px;color:#d4537e;font-weight:600;line-height:1.3}
+  .di-ratios{display:flex;gap:14px;font-size:12px;color:var(--ink-mute)}
+  .di-ratios .v{color:var(--ink);font-weight:600}
+  .di-grades{font-size:12px;color:var(--ink);line-height:1.5;border-top:1px solid var(--line);padding-top:7px}
+  .deskhide{display:none}
+  .snaprow{display:none;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:var(--ink-mute)}
+  .snaprow.on{display:flex}
+  .snaprow input[type=range]{flex:1;accent-color:var(--accent)}
+  .snaplab{white-space:nowrap}
+  .snapval{min-width:30px;text-align:right;color:var(--ink)}
   .mobilebar,.panel-backdrop{display:none}
+  .cropfloat{display:none}
+  @media(max-width:840px){
+    .cropfloat:not(.hidden){display:flex;position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:75;gap:10px;
+      background:#1c1c1af2;border:1px solid var(--line-strong);border-radius:14px;padding:10px}
+    .cropfloat button{border:1px solid var(--line-strong);background:#1c1c1a;color:var(--ink);font-size:14px;font-weight:600;
+      padding:11px 24px;border-radius:10px;cursor:pointer}
+    .cropfloat button.primary{background:var(--accent-mute);border-color:var(--accent);color:#fff}
+  }
   @media(max-width:840px){
     body{padding:10px 10px 0}
     .loupedock{display:block}
@@ -263,6 +282,10 @@
     </div>
     </div>
     <div id="panelBackdrop" class="panel-backdrop"></div>
+    <div id="cropFloat" class="cropfloat hidden">
+      <button id="cropFloatCancel" type="button">Cancel</button>
+      <button id="cropFloatDetect" class="primary" type="button">Detect</button>
+    </div>
     <div id="floatCluster" class="floatcluster hidden" data-anchor="br">
       <button class="fc-min" id="fcMin" type="button" aria-label="Minimize controls"><span>&minus;</span></button>
       <div class="fc-body" id="fcBody"></div>
@@ -282,6 +305,12 @@
         <div class="toggles" style="margin-top:12px">
           <label class="tg"><input type="checkbox" id="tInner" checked> Show inner (art) frame</label>
           <label class="tg"><input type="checkbox" id="tGuides" checked> Show centering guides</label>
+          <label class="tg"><input type="checkbox" id="tSnap"> Snap to edges in loupe</label>
+        </div>
+        <div class="snaprow" id="snapRow">
+          <span class="snaplab">Snap strength</span>
+          <input type="range" id="snapStrength" min="1" max="3" step="1" value="2">
+          <span class="snapval" id="snapVal">Med</span>
         </div>
         <div class="finetune" id="finetune">
           <div class="ft-head">
@@ -319,7 +348,7 @@
         <div class="btnrow"><button class="btn ghost" id="resetHandles" type="button">&#8635; Reset handles to center</button></div>
         <div class="btnrow"><button class="btn ghost" id="reset">New image</button></div>
       </div>
-      <div class="card hidden" id="meas">
+      <div class="card hidden deskhide" id="meas">
         <h2>Measured centering &mdash; <span id="sideLabel">front</span></h2>
         <div class="measure">
           <div class="axislab">Left / right</div>
@@ -485,10 +514,18 @@ function enterCropMode(){
   cropMode=true;cropPhase='draw';cropRect=null;cropDrag=null;
   setAutoStat('Draw a box around just the card.','work');
   vp.style.cursor='crosshair';
-  $('cropBar').classList.remove('hidden');
+  if(isMobileLayout()){
+    openPanel(false);                       // dismiss the controls popover so the image is clear
+    $('cropBar').classList.add('hidden');   // in-panel bar stays hidden on mobile
+    $('cropFloat').classList.add('hidden'); // floating bar appears only once a region is drawn
+  }else{
+    $('cropBar').classList.remove('hidden');
+  }
   render();
 }
-function exitCropMode(){cropMode=false;cropPhase=null;cropRect=null;cropDrag=null;vp.style.cursor='';$('cropBar').classList.add('hidden');render();}
+function exitCropMode(){cropMode=false;cropPhase=null;cropRect=null;cropDrag=null;vp.style.cursor='';$('cropBar').classList.add('hidden');$('cropFloat').classList.add('hidden');render();}
+// show the floating Cancel/Detect bar once a region has been drawn (mobile)
+function showCropFloat(){if(isMobileLayout())$('cropFloat').classList.remove('hidden');}
 function normRect(r){return {x:Math.min(r.x0,r.x1),y:Math.min(r.y0,r.y1),w:Math.abs(r.x1-r.x0),h:Math.abs(r.y1-r.y0)};}
 // hit-test crop handles (corners c0..3 = TL,TR,BR,BL; edges e0..3 = T,R,B,L; body)
 function cropHit(cx,cy){
@@ -545,14 +582,30 @@ function endPtr(e){
     if(cropDrag){
       if(cropPhase==='draw'){
         const big=cropRect&&cropRect.w>15&&cropRect.h>15;
-        if(big){cropPhase='adjust';setAutoStat('Adjust the box, then tap Detect.','work');}
+        if(big){cropPhase='adjust';setAutoStat('Adjust the box, then tap Detect.','work');showCropFloat();}
         else{cropRect=null;}  // too small, let them try again (stay in draw)
       }
       cropDrag=null;render();
     }
     return;
   }
-  ptrs.delete(e.pointerId);if(drag&&drag.id===e.pointerId){if(dragMoved&&pendingSnap){commitSnap(pendingSnap);}pendingSnap=null;dragMoved=false;drag=null;hideLoupe();render();}if(ptrs.size<2)pinchStart=null;if(ptrs.size===0)panStart=null;
+  ptrs.delete(e.pointerId);if(drag&&drag.id===e.pointerId){
+    // apply soft snap: if a strong edge was found within range, pull the handle onto it
+    let snapped=false;
+    if(snapEnabled&&snapCandidate&&drag.i!=='mid'){
+      const p=store[side][drag.box][drag.edge][drag.i];
+      const range=SNAP_RANGE[snapStrength]||12;
+      if(snapCandidate.axis==='h'&&Math.abs(snapCandidate.pos-p.y)<=range){p.y=snapCandidate.pos;snapped=true;}
+      if(snapCandidate.axis==='v'&&Math.abs(snapCandidate.pos-p.x)<=range){p.x=snapCandidate.pos;snapped=true;}
+      clampPt(p);
+    }
+    const dragRef={box:drag.box,edge:drag.edge,i:drag.i};
+    snapCandidate=null;
+    if(dragMoved&&pendingSnap){commitSnap(pendingSnap);}pendingSnap=null;dragMoved=false;drag=null;render();
+    // redraw the loupe on the final (snapped) handle position so it reflects the result
+    if(snapped){const s2=store[side];const pp=s2[dragRef.box][dragRef.edge][dragRef.i];drawDock(pp);}
+    else hideLoupe();
+  }if(ptrs.size<2)pinchStart=null;if(ptrs.size===0)panStart=null;
 }
 vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endPtr);
 vp.addEventListener('lostpointercapture',endPtr);
@@ -570,17 +623,8 @@ function loupeSrcRect(canvasPt,spanLogical){
   return {cx,cy,span};
 }
 function showLoupeAt(canvasPt, screenX, screenY){
-  drawDock(canvasPt);  // the docked strip is the primary magnifier
-  if(isMobile()){loupe.style.display='none';return;}  // no floating loupe on mobile — finger blocks it
-  const r=vp.getBoundingClientRect(),lz=2.8,size=124;
-  lctx.clearRect(0,0,size,size);lctx.imageSmoothingEnabled=true;lctx.imageSmoothingQuality='high';
-  const spanLogical=size/lz;const q=loupeSrcRect(canvasPt,spanLogical);
-  if(fullRes)lctx.drawImage(fullRes,q.cx-q.span/2,q.cy-q.span/2,q.span,q.span,0,0,size,size);
-  let lx=screenX-r.left-size-16,ly=screenY-r.top-size-16;
-  if(lx<6)lx=screenX-r.left+16;if(ly<6)ly=screenY-r.top+16;
-  lx=Math.max(6,Math.min(vp.clientWidth-size-6,lx));
-  ly=Math.max(6,Math.min(vp.clientHeight-size-6,ly));
-  loupe.style.display='block';loupe.style.left=lx+'px';loupe.style.top=ly+'px';
+  drawDock(canvasPt);  // the permanent dock is now the only magnifier (desktop + mobile)
+  loupe.style.display='none';
 }
 // Docked loupe (always-visible strip above the canvas) — never covered by the finger.
 const dockC=$('dockC'),dctx=dockC.getContext('2d');
@@ -595,9 +639,57 @@ function drawDock(canvasPt){
   dctx.clearRect(0,0,size,size);dctx.imageSmoothingEnabled=true;dctx.imageSmoothingQuality='high';
   const spanLogical=size/lz;const q=loupeSrcRect(canvasPt,spanLogical);
   if(fullRes)dctx.drawImage(fullRes,q.cx-q.span/2,q.cy-q.span/2,q.span,q.span,0,0,size,size);
+  // overlay the snap candidate line (centered patch -> the found edge sits at patchPos/n of the view)
+  if(snapEnabled&&snapCandidate&&snapCandidate.patchPos!=null){
+    const frac=snapCandidate.patchPos/snapCandidate.n, p=frac*size;
+    const live=snapCandidate.inRange;
+    if(live){  // within snap range — glow + thick to signal it WILL catch
+      dctx.save();dctx.shadowColor='#e8d24a';dctx.shadowBlur=8;
+      dctx.strokeStyle='#f4e26a';dctx.lineWidth=3.5;dctx.setLineDash([]);
+    }else{     // out of range — faint dashed hint only
+      dctx.strokeStyle='#e8d24a88';dctx.lineWidth=1.5;dctx.setLineDash([5,5]);
+    }
+    dctx.beginPath();
+    if(snapCandidate.axis==='h'){dctx.moveTo(0,p);dctx.lineTo(size,p);}
+    else{dctx.moveTo(p,0);dctx.lineTo(p,size);}
+    dctx.stroke();dctx.setLineDash([]);
+    if(live)dctx.restore();
+  }
   $('dockCap').style.display='none';
 }
 function clearDock(){dctx.clearRect(0,0,150,150);$('dockCap').style.display='';}
+// ---- Soft snapping: find the dominant edge in the loupe patch ----
+let snapEnabled=false, snapStrength=2, snapCandidate=null; // snapCandidate in image(base) coords
+const SNAP_RANGE={1:6,2:12,3:22};  // px (image space) within which a found edge pulls the handle
+function findSnapEdge(canvasPt){
+  if(!fullRes||!drag)return null;
+  const sc=fullRes._scale||1;
+  const lz=3.2,size=150,spanLogical=size/lz,span=spanLogical*sc;
+  const cx=canvasPt.x*sc, cy=canvasPt.y*sc;
+  const x0=Math.round(cx-span/2), y0=Math.round(cy-span/2), n=Math.round(span);
+  if(n<8||x0<0||y0<0||x0+n>fullRes.width||y0+n>fullRes.height)return null;
+  const fctx=fullRes.getContext('2d');
+  let img; try{ img=fctx.getImageData(x0,y0,n,n); }catch(e){ return null; }
+  const d=img.data;
+  const lum=i=>0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
+  const horizontal=(drag.edge==='T'||drag.edge==='B'); // horizontal edge => scan rows
+  const grad=new Float32Array(n);  // gradient magnitude per row (or column)
+  if(horizontal){
+    for(let y=1;y<n-1;y++){let mag=0;for(let x=0;x<n;x+=2){const a=(y-1)*n*4+x*4,b=(y+1)*n*4+x*4;mag+=Math.abs(lum(b)-lum(a));}grad[y]=mag;}
+  }else{
+    for(let x=1;x<n-1;x++){let mag=0;for(let y=0;y<n;y+=2){const a=y*n*4+(x-1)*4,b=y*n*4+(x+1)*4;mag+=Math.abs(lum(b)-lum(a));}grad[x]=mag;}
+  }
+  let bestPos=-1,bestMag=0;
+  for(let i=1;i<n-1;i++){if(grad[i]>bestMag){bestMag=grad[i];bestPos=i;}}
+  const norm=bestMag/(n/2);
+  if(bestPos<0||norm<18)return null;  // ignore weak/noisy gradients
+  // sub-pixel refinement: fit a parabola to the peak and its two neighbors
+  let refined=bestPos;
+  const gm=grad[bestPos-1],g0=grad[bestPos],gp=grad[bestPos+1],denom=(gm-2*g0+gp);
+  if(denom!==0){const delta=0.5*(gm-gp)/denom;if(delta>-1&&delta<1)refined=bestPos+delta;}
+  const imgPos=horizontal?(y0+refined)/sc:(x0+refined)/sc;
+  return {axis:horizontal?'h':'v', pos:imgPos, patchPos:refined, n};
+}
 function showLoupe(cx,cy){showLoupeAt(toCanvas(cx,cy),cx,cy);}
 // During a drag: magnify the ACTUAL placed handle point (clamped to image), not the raw finger,
 // so when the finger pushes past the card edge the loupe stays centered on the real handle.
@@ -606,7 +698,15 @@ function showLoupeForDrag(clientX,clientY){
   const s=store[side];let p;
   if(drag.i==='mid'){const e=s[drag.box][drag.edge];p={x:(e[0].x+e[1].x)/2,y:(e[0].y+e[1].y)/2};}
   else p=s[drag.box][drag.edge][drag.i];
-  showLoupeAt(p,clientX,clientY);  // sample at handle p; anchor floating loupe near finger
+  // compute the snap candidate for this patch (only for endpoint dots, not whole-edge moves)
+  snapCandidate=(snapEnabled&&drag.i!=='mid')?findSnapEdge(p):null;
+  if(snapCandidate){
+    const range=SNAP_RANGE[snapStrength]||12;
+    snapCandidate.inRange = snapCandidate.axis==='h'
+      ? Math.abs(snapCandidate.pos-p.y)<=range
+      : Math.abs(snapCandidate.pos-p.x)<=range;
+  }
+  showLoupeAt(p,clientX,clientY);  // sample at handle p
 }
 function selectedHandlePoint(){
   if(!selected)return null;
@@ -664,6 +764,8 @@ function updateMenuAvailability(){
 }
 $('reset').addEventListener('click',()=>{images={front:null,back:null};store={front:null,back:null};selected=null;clearHistory();updateFT();side='front';setSideButtons();stage.classList.add('empty');stage.classList.remove('loaded');drop.style.display='';vp.classList.remove('on');$('sideCard').classList.add('hidden');$('ctl').classList.toggle('hidden',!isMobileLayout());$('meas').classList.add('hidden');$('gcard').classList.add('hidden');file.value='';cam.value='';ov.innerHTML='';clearDock();$('dropTitle').textContent='Tap to upload, drop, or paste a card image';openPanel(false);syncMobileBar();updateMenuAvailability();});
 $('tInner').addEventListener('change',render);
+$('tSnap').addEventListener('change',e=>{snapEnabled=e.target.checked;$('snapRow').classList.toggle('on',snapEnabled);if(!snapEnabled){snapCandidate=null;}});
+$('snapStrength').addEventListener('input',e=>{snapStrength=+e.target.value;$('snapVal').textContent=['','Low','Med','High'][snapStrength];});
 $('tGuides').addEventListener('change',render);
 $('sideFront').addEventListener('click',()=>{side='front';openSide();});
 $('sideBack').addEventListener('click',()=>{side='back';openSide();});
@@ -849,32 +951,42 @@ async function runDetect(cropBase){
   const C=result.corners.map(p=>({x:p.x*inv,y:p.y*inv}));
   pushHistory();
   store[side].outer=boxFromCorners(C[0],C[1],C[2],C[3]);
-  const cx=(C[0].x+C[1].x+C[2].x+C[3].x)/4, cy=(C[0].y+C[1].y+C[2].y+C[3].y)/4;
-  const inset=C.map(p=>({x:cx+(p.x-cx)*0.84, y:cy+(p.y-cy)*0.84}));
-  store[side].inner=boxFromCorners(inset[0],inset[1],inset[2],inset[3]);
+  let innerDetected=false;
+  if(result.inner){
+    const IC=result.inner.map(p=>({x:p.x*inv,y:p.y*inv}));
+    store[side].inner=boxFromCorners(IC[0],IC[1],IC[2],IC[3]);
+    innerDetected=true;
+  }else{
+    const cx=(C[0].x+C[1].x+C[2].x+C[3].x)/4, cy=(C[0].y+C[1].y+C[2].y+C[3].y)/4;
+    const inset=C.map(p=>({x:cx+(p.x-cx)*0.84, y:cy+(p.y-cy)*0.84}));
+    store[side].inner=boxFromCorners(inset[0],inset[1],inset[2],inset[3]);
+  }
   selected=null;updateFT();renderMap();render();
   const pct=Math.round(result.confidence*100);
-  if(result.confidence>=0.6) setAutoStat('Card detected (confidence '+pct+'%). Check the edges and fine-tune; set the inner box on the art border.','ok');
-  else setAutoStat('Rough detection (confidence '+pct+'%) \u2014 please verify each edge carefully before trusting the grade.','warn');
+  if(result.confidence>=0.6) setAutoStat('Card detected (confidence '+pct+'%). '+(innerDetected?'Inner art border detected too \u2014 verify both.':'Set the inner box on the art border.'),'ok');
+  else setAutoStat('Rough detection (confidence '+pct+'%) \u2014 verify each edge carefully before trusting the grade.','warn');
 }
 $('autoDetect').addEventListener('click',()=>runDetect(null));
 $('cropDetect').addEventListener('click',()=>enterCropMode());
-$('cropCancel').addEventListener('click',()=>{exitCropMode();setAutoStat('');});
-$('cropConfirm').addEventListener('click',()=>{
+function doCropCancel(){exitCropMode();setAutoStat('');}
+function doCropConfirm(){
   if(!cropRect||cropRect.w<15||cropRect.h<15){setAutoStat('Draw a box around the card first.','warn');return;}
   const r={x:cropRect.x,y:cropRect.y,w:cropRect.w,h:cropRect.h};
   exitCropMode();
   runDetect(r);
-});
+}
+$('cropCancel').addEventListener('click',doCropCancel);
+$('cropConfirm').addEventListener('click',doCropConfirm);
+$('cropFloatCancel').addEventListener('click',doCropCancel);
+$('cropFloatDetect').addEventListener('click',doCropConfirm);
 
 // Core detection: returns {corners:[TL,TR,BR,BL] in fullRes px, confidence:0..1} or null
 function detectCard(cropFR){
   const cv=window.cv;
   const full=cv.imread(fullRes);
-  let best=null,src=full,roi=null;
+  let result=null,src=full,roi=null;
   try{
     if(cropFR){
-      // clamp crop to image bounds
       const x=Math.max(0,Math.min(full.cols-2,cropFR.x)),y=Math.max(0,Math.min(full.rows-2,cropFR.y));
       const w=Math.max(2,Math.min(full.cols-x,cropFR.w)),h=Math.max(2,Math.min(full.rows-y,cropFR.h));
       roi=full.roi(new cv.Rect(x,y,w,h));src=roi;
@@ -882,14 +994,55 @@ function detectCard(cropFR){
     const gray=new cv.Mat();
     cv.cvtColor(src,gray,cv.COLOR_RGBA2GRAY);
     const imgArea=src.rows*src.cols;
-    best=bestFrom(cannyMask(gray),imgArea,best);
-    best=bestFrom(otsuMask(gray),imgArea,best);
+    // collect ALL card-like quads (nested contours included) from both segmentations
+    let quads=[];
+    quads=quads.concat(collectQuads(cannyMask(gray),imgArea));
+    quads=quads.concat(collectQuads(otsuMask(gray),imgArea));
     gray.delete();
+    result=pickOuterInner(quads,imgArea);
     // offset corners from crop-local back to full-image coords
-    if(best&&cropFR){const ox=Math.max(0,cropFR.x),oy=Math.max(0,cropFR.y);
-      best.corners=best.corners.map(p=>({x:p.x+ox,y:p.y+oy}));}
+    if(result&&cropFR){const ox=Math.max(0,cropFR.x),oy=Math.max(0,cropFR.y);
+      const off=p=>({x:p.x+ox,y:p.y+oy});
+      result.corners=result.corners.map(off);
+      if(result.inner)result.inner=result.inner.map(off);
+    }
   } finally { if(roi)roi.delete();full.delete(); }
-  return best;
+  return result;
+}
+// centroid + mean radius (size) of a quad, for concentric pairing
+function quadCenter(q){return {x:(q[0].x+q[1].x+q[2].x+q[3].x)/4,y:(q[0].y+q[1].y+q[2].y+q[3].y)/4};}
+function quadSize(q){const c=quadCenter(q);return (dist(q[0],c)+dist(q[1],c)+dist(q[2],c)+dist(q[3],c))/4;}
+// From all detected quads, choose the best outer, and (if present) a smaller concentric inner.
+function pickOuterInner(quads,imgArea){
+  if(!quads.length)return null;
+  // dedupe near-identical quads, keep highest score
+  quads.sort((a,b)=>b.score-a.score);
+  const kept=[];
+  for(const q of quads){
+    const c=quadCenter(q.corners),s=quadSize(q.corners);
+    if(kept.some(k=>dist(quadCenter(k.corners),c)<s*0.12 && Math.abs(quadSize(k.corners)-s)<s*0.12))continue;
+    kept.push(q);
+  }
+  // outer = the highest-scoring quad, but prefer the LARGER when two strong quads are concentric
+  // (the card edge is always outside the art border)
+  let outer=kept[0];
+  for(const q of kept){
+    if(q===outer)continue;
+    const co=quadCenter(outer.corners),cq=quadCenter(q.corners);
+    const so=quadSize(outer.corners),sq=quadSize(q.corners);
+    const concentric=dist(co,cq)<Math.max(so,sq)*0.25;
+    if(concentric && sq>so*1.05 && q.score>0.45) outer=q;  // swap up to the larger concentric quad
+  }
+  // inner = best concentric quad clearly smaller than outer (the art border)
+  const oc=quadCenter(outer.corners),os=quadSize(outer.corners);
+  let inner=null,innerScore=0;
+  for(const q of kept){
+    if(q===outer)continue;
+    const c=quadCenter(q.corners),s=quadSize(q.corners);
+    const concentric=dist(oc,c)<os*0.30;
+    if(concentric && s<os*0.92 && s>os*0.45 && q.score>innerScore){inner=q.corners;innerScore=q.score;}
+  }
+  return {corners:outer.corners, confidence:outer.score, inner};
 }
 function cannyMask(gray){
   const cv=window.cv,blur=new cv.Mat(),edges=new cv.Mat();
@@ -903,21 +1056,20 @@ function cannyMask(gray){
 function otsuMask(gray){
   const cv=window.cv,m=new cv.Mat();
   cv.threshold(gray,m,0,255,cv.THRESH_BINARY+cv.THRESH_OTSU);
-  // card may be darker or lighter than bg; also try inverted by morphological closing
   const k=cv.getStructuringElement(cv.MORPH_RECT,new cv.Size(9,9));
   cv.morphologyEx(m,m,cv.MORPH_CLOSE,k);k.delete();
   return m;
 }
-// scan contours of a binary mask, return the best card-like quad (vs current best)
-function bestFrom(mask,imgArea,best){
+// collect ALL card-like quads from a mask (RETR_LIST captures nested inner borders too)
+function collectQuads(mask,imgArea){
   const cv=window.cv,contours=new cv.MatVector(),hier=new cv.Mat();
-  let bestScore=best?best.confidence:0;
+  const out=[];
   try{
-    cv.findContours(mask,contours,hier,cv.RETR_EXTERNAL,cv.CHAIN_APPROX_SIMPLE);
+    cv.findContours(mask,contours,hier,cv.RETR_LIST,cv.CHAIN_APPROX_SIMPLE);
     for(let i=0;i<contours.size();i++){
       const c=contours.get(i);
       const area=cv.contourArea(c);
-      if(area<imgArea*0.08){c.delete();continue;}
+      if(area<imgArea*0.06){c.delete();continue;}
       let pts=null;const peri=cv.arcLength(c,true);
       for(const eps of [0.02,0.03,0.05,0.08]){
         const approx=new cv.Mat();
@@ -933,11 +1085,11 @@ function bestFrom(mask,imgArea,best){
       }
       const ordered=orderCorners(pts);
       const score=scoreQuad(ordered,area,imgArea);
-      if(score>bestScore){bestScore=score;best={corners:ordered,confidence:score};}
+      if(score>0.35)out.push({corners:ordered,score});
       c.delete();
     }
   } finally { mask.delete();contours.delete();hier.delete(); }
-  return best;
+  return out;
 }
 // order 4 points as TL,TR,BR,BL
 function orderCorners(p){
