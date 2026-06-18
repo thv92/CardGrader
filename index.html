@@ -135,6 +135,8 @@
   .di-ratios .v{color:var(--ink);font-weight:600}
   .di-grades{font-size:12px;color:var(--ink);line-height:1.5;border-top:1px solid var(--line);padding-top:7px}
   .deskhide{display:none}
+  .di-warn{font-size:11px;line-height:1.4;color:#d8a24a;background:#3a2e1a;border:1px solid #6b5424;border-radius:7px;padding:6px 9px;margin-top:2px}
+  .di-warn.hidden{display:none}
   .snaprow{display:none;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:var(--ink-mute)}
   .snaprow.on{display:flex}
   .snaprow input[type=range]{flex:1;accent-color:var(--accent)}
@@ -251,6 +253,7 @@
         <div class="di-label" id="diLabel">Tap a handle to select</div>
         <div class="di-ratios"><span id="diLR">L/R &mdash;</span><span id="diTB">T/B &mdash;</span></div>
         <div class="di-grades" id="diGrades">&mdash;</div>
+        <div class="di-warn hidden" id="diWarn"></div>
       </div>
     </div>
     <div class="stage empty" id="stage">
@@ -599,6 +602,8 @@ function endPtr(e){
       if(snapCandidate.axis==='v'&&Math.abs(snapCandidate.pos-p.x)<=range){p.x=snapCandidate.pos;snapped=true;}
       clampPt(p);
     }
+    // ghost snap removed
+
     const dragRef={box:drag.box,edge:drag.edge,i:drag.i};
     snapCandidate=null;
     if(dragMoved&&pendingSnap){commitSnap(pendingSnap);}pendingSnap=null;dragMoved=false;drag=null;render();
@@ -1369,6 +1374,28 @@ function measure(){
   // also color the desktop measurement values
   $('mLR').style.color=tierColor(lr.r);$('mTB').style.color=tierColor(tb.r);$('mWorst').style.color=tierColor(worst.r);
   renderGrades(worst.r);
+  checkQuality(co);
+}
+// Warn when the outer box is far from a true rectangle (likely camera tilt/perspective),
+// which makes the centering measurement partly reflect the angle rather than the card.
+function checkQuality(co){
+  const w=$('diWarn');if(!w)return;
+  const len=(A,B)=>Math.hypot(B.x-A.x,B.y-A.y);
+  const top=len(co.TL,co.TR),bot=len(co.BL,co.BR),lft=len(co.TL,co.BL),rgt=len(co.TR,co.BR);
+  const hSkew=Math.abs(top-bot)/Math.max(top,bot), vSkew=Math.abs(lft-rgt)/Math.max(lft,rgt);
+  // corner angles: deviation from 90°
+  const ang=(P,A,B)=>{const v1={x:A.x-P.x,y:A.y-P.y},v2={x:B.x-P.x,y:B.y-P.y};
+    const d=(v1.x*v2.x+v1.y*v2.y)/((Math.hypot(v1.x,v1.y)||1)*(Math.hypot(v2.x,v2.y)||1));
+    return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI;};
+  const angDev=Math.max(Math.abs(ang(co.TL,co.TR,co.BL)-90),Math.abs(ang(co.TR,co.TL,co.BR)-90),
+                        Math.abs(ang(co.BR,co.TR,co.BL)-90),Math.abs(ang(co.BL,co.TL,co.BR)-90));
+  const skew=Math.max(hSkew,vSkew);
+  if(skew>0.06||angDev>6){
+    w.classList.remove('hidden');
+    w.textContent='\u26a0 The card looks angled in the photo (opposite edges differ by '+Math.round(skew*100)+'%). Centering may partly reflect camera tilt \u2014 reshoot straight-on for a reliable grade.';
+  }else{
+    w.classList.add('hidden');
+  }
 }
 function ratio(a,b){a=Math.max(0,a);b=Math.max(0,b);const big=Math.max(a,b),small=Math.min(a,b),t=a+b||1;return{a:Math.round(big/t*100),b:Math.round(small/t*100),r:big/(small||1e-4)};}
 function seg(id,a,b){const t=Math.max(0,a)+Math.max(0,b)||1;$(id+'_a').style.width=(Math.max(0,a)/t*100)+'%';$(id+'_b').style.width=(Math.max(0,b)/t*100)+'%';}
