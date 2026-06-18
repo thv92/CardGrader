@@ -14,9 +14,11 @@
     --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
     --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   }
-  *{box-sizing:border-box;margin:0;padding:0}
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
   button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   body{background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.5;padding:28px;min-height:100vh;font-size:14px;-webkit-text-size-adjust:100%}
+  /* while a handle drag is active, suppress text selection everywhere (mobile long-press selects the page otherwise) */
+  body.dragging-active{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   @media(max-width:840px){body{padding:16px}}
   .wrap{max-width:1080px;margin:0 auto}
   header{margin-bottom:18px;border-bottom:1px solid var(--line);padding-bottom:16px}
@@ -135,8 +137,10 @@
   .di-ratios .v{color:var(--ink);font-weight:600}
   .di-grades{font-size:12px;color:var(--ink);line-height:1.5;border-top:1px solid var(--line);padding-top:7px}
   .deskhide{display:none}
-  .di-warn{font-size:11px;line-height:1.4;color:#d8a24a;background:#3a2e1a;border:1px solid #6b5424;border-radius:7px;padding:6px 9px;margin-top:2px}
-  .di-warn.hidden{display:none}
+  .di-warn{font-size:11px;line-height:1.4;color:#d8a24a;background:#3a2e1a;border:1px solid #6b5424;border-radius:7px;
+    max-height:0;opacity:0;padding:0 9px;margin-top:0;border-width:0;overflow:hidden;
+    transition:max-height .2s ease,opacity .2s ease,padding .2s ease,margin-top .2s ease}
+  .di-warn.show{max-height:120px;opacity:1;padding:6px 9px;margin-top:2px;border-width:1px}
   .snaprow{display:none;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:var(--ink-mute)}
   .snaprow.on{display:flex}
   .snaprow input[type=range]{flex:1;accent-color:var(--accent)}
@@ -145,10 +149,10 @@
   .mobilebar,.panel-backdrop{display:none}
   .cropfloat{display:none}
   @media(max-width:840px){
-    .cropfloat:not(.hidden){display:flex;position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:75;gap:10px;
-      background:#1c1c1af2;border:1px solid var(--line-strong);border-radius:14px;padding:10px}
-    .cropfloat button{border:1px solid var(--line-strong);background:#1c1c1a;color:var(--ink);font-size:14px;font-weight:600;
-      padding:11px 24px;border-radius:10px;cursor:pointer}
+    .cropfloat:not(.hidden){display:flex;position:fixed;top:64px;right:10px;z-index:75;gap:7px;
+      background:#1c1c1ae6;border:1px solid var(--line-strong);border-radius:11px;padding:7px}
+    .cropfloat button{border:1px solid var(--line-strong);background:#1c1c1a;color:var(--ink);font-size:13px;font-weight:600;
+      padding:8px 15px;border-radius:8px;cursor:pointer}
     .cropfloat button.primary{background:var(--accent-mute);border-color:var(--accent);color:#fff}
   }
   @media(max-width:840px){
@@ -253,7 +257,7 @@
         <div class="di-label" id="diLabel">Tap a handle to select</div>
         <div class="di-ratios"><span id="diLR">L/R &mdash;</span><span id="diTB">T/B &mdash;</span></div>
         <div class="di-grades" id="diGrades">&mdash;</div>
-        <div class="di-warn hidden" id="diWarn"></div>
+        <div class="di-warn" id="diWarn"></div>
       </div>
     </div>
     <div class="stage empty" id="stage">
@@ -562,7 +566,7 @@ vp.addEventListener('pointerdown',e=>{
   }
   ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   const hit=hitTest(e.clientX,e.clientY);
-  if(hit){pendingSnap=snapshot();dragMoved=false;selected={box:hit.box,edge:hit.edge,i:hit.i};mapBox=hit.box;drag={box:hit.box,edge:hit.edge,i:hit.i,id:e.pointerId};vp.setPointerCapture(e.pointerId);updateFT();renderMap();render();showLoupe(e.clientX,e.clientY);return;}
+  if(hit){pendingSnap=snapshot();dragMoved=false;selected={box:hit.box,edge:hit.edge,i:hit.i};mapBox=hit.box;drag={box:hit.box,edge:hit.edge,i:hit.i,id:e.pointerId};vp.setPointerCapture(e.pointerId);document.body.classList.add('dragging-active');updateFT();renderMap();render();showLoupe(e.clientX,e.clientY);return;}
   if(ptrs.size===1)panStart={x:e.clientX,y:e.clientY,px:panX,py:panY};
   if(ptrs.size===2){const a=[...ptrs.values()];pinchStart={d:dist(a[0],a[1]),z:zoom,mx:(a[0].x+a[1].x)/2,my:(a[0].y+a[1].y)/2};panStart=null;}
 });
@@ -606,7 +610,7 @@ function endPtr(e){
 
     const dragRef={box:drag.box,edge:drag.edge,i:drag.i};
     snapCandidate=null;
-    if(dragMoved&&pendingSnap){commitSnap(pendingSnap);}pendingSnap=null;dragMoved=false;drag=null;render();
+    if(dragMoved&&pendingSnap){commitSnap(pendingSnap);}pendingSnap=null;dragMoved=false;drag=null;document.body.classList.remove('dragging-active');render();
     // redraw the loupe on the final (snapped) handle position so it reflects the result
     if(snapped){const s2=store[side];const pp=s2[dragRef.box][dragRef.edge][dragRef.i];drawDock(pp);}
     else hideLoupe();
@@ -616,7 +620,7 @@ vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endP
 vp.addEventListener('lostpointercapture',endPtr);
 // Safety net: if the button releases outside the canvas (capture lost / left the window), end the drag.
 window.addEventListener('pointerup',e=>{if(drag||cropDrag||panStart||pinchStart)endPtr(e);});
-window.addEventListener('blur',()=>{if(drag){if(dragMoved&&pendingSnap)commitSnap(pendingSnap);pendingSnap=null;dragMoved=false;drag=null;hideLoupe();render();}cropDrag=null;ptrs.clear();panStart=null;pinchStart=null;});
+window.addEventListener('blur',()=>{if(drag){if(dragMoved&&pendingSnap)commitSnap(pendingSnap);pendingSnap=null;dragMoved=false;drag=null;hideLoupe();render();}cropDrag=null;ptrs.clear();panStart=null;pinchStart=null;document.body.classList.remove('dragging-active');});
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
 
 // Core loupe renderer: takes a canvas-space point and the screen point to anchor the floating loupe near.
@@ -1378,23 +1382,27 @@ function measure(){
 }
 // Warn when the outer box is far from a true rectangle (likely camera tilt/perspective),
 // which makes the centering measurement partly reflect the angle rather than the card.
+let warnShown=false;
 function checkQuality(co){
   const w=$('diWarn');if(!w)return;
   const len=(A,B)=>Math.hypot(B.x-A.x,B.y-A.y);
   const top=len(co.TL,co.TR),bot=len(co.BL,co.BR),lft=len(co.TL,co.BL),rgt=len(co.TR,co.BR);
   const hSkew=Math.abs(top-bot)/Math.max(top,bot), vSkew=Math.abs(lft-rgt)/Math.max(lft,rgt);
-  // corner angles: deviation from 90°
   const ang=(P,A,B)=>{const v1={x:A.x-P.x,y:A.y-P.y},v2={x:B.x-P.x,y:B.y-P.y};
     const d=(v1.x*v2.x+v1.y*v2.y)/((Math.hypot(v1.x,v1.y)||1)*(Math.hypot(v2.x,v2.y)||1));
     return Math.acos(Math.max(-1,Math.min(1,d)))*180/Math.PI;};
   const angDev=Math.max(Math.abs(ang(co.TL,co.TR,co.BL)-90),Math.abs(ang(co.TR,co.TL,co.BR)-90),
                         Math.abs(ang(co.BR,co.TR,co.BL)-90),Math.abs(ang(co.BL,co.TL,co.BR)-90));
   const skew=Math.max(hSkew,vSkew);
-  if(skew>0.06||angDev>6){
-    w.classList.remove('hidden');
-    w.textContent='\u26a0 The card looks angled in the photo (opposite edges differ by '+Math.round(skew*100)+'%). Centering may partly reflect camera tilt \u2014 reshoot straight-on for a reliable grade.';
+  // hysteresis: turn ON above the high threshold, only turn OFF below a lower one — prevents flicker near the boundary
+  const onNow = warnShown ? (skew>0.045||angDev>4.5) : (skew>0.07||angDev>7);
+  if(onNow===warnShown)return;  // no state change — don't touch the DOM (prevents reflow stutter)
+  warnShown=onNow;
+  if(onNow){
+    w.textContent='\u26a0 The card looks angled in the photo. Centering may partly reflect camera tilt \u2014 reshoot straight-on for a reliable grade.';
+    w.classList.add('show');
   }else{
-    w.classList.add('hidden');
+    w.classList.remove('show');
   }
 }
 function ratio(a,b){a=Math.max(0,a);b=Math.max(0,b);const big=Math.max(a,b),small=Math.min(a,b),t=a+b||1;return{a:Math.round(big/t*100),b:Math.round(small/t*100),r:big/(small||1e-4)};}
